@@ -2,6 +2,29 @@
 
 ประวัติ implementation แบบละเอียด อ้างอิงเมื่อไม่แน่ใจว่า decision เก่าตัดสินใจทำไม สำหรับสถานะปัจจุบันดู [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)
 
+## 2026-12-23 — DeepSeek Live: redesign เป็น Ledger theme (light-first + dark) โดย OpenDesign
+
+- **ที่มา**: หน้า `live.html` เดิมเป็น control room ธีมมืด cyan/violet (คนละชุดกับ Ledger ของแอป) และกระตุก —
+  วัดได้: 5 panel ใช้ `backdrop-filter: blur(10px)`, ชั้น `.ambient` blur เต็มจอ + `animation: ambientDrift 20s infinite`,
+  `live.js` rebuild `<article>` 8 ตัวทุก 2 วิ (36 DOM mutations / 4.3 วิ), `#latest` เขียนเวลาใหม่ทุก tick
+- **OD run** (project `deepseek-live-ledger`, designSystem `cloudflare-kumo`, runtime `hermes` —
+  `commandcode:deepseek/deepseek-v4.1-flash`): brief ระบุเกณฑ์วัด + hook/content contract + ตาราง 20 บทบาท × 10 รอบ;
+  production run `95041bd3…` ส่ง `out/live.html` / `live.css` / `prototype.js` / `NOTES.md` (ผ่านการวัดเองแล้ว)
+- **ผลลัพธ์**: เขียนใหม่ `static/live.html`, `static/live.css`, `static/live.js` — ลบ `static/debate.js` +
+  `static/debate.css` (รวมเป็นไฟล์เดียว) · Ledger tokens: light `--bg #f4f6f8` / dark `--bg #0c1014`,
+  brass `#b45309` / `#f0a868`, `IBM Plex Sans Thai` + `IBM Plex Mono`, radius 10px, 1px border
+  · theme toggle เขียน `data-theme` + `localStorage.lottery_theme` (boot inline ใน `<head>` ก่อน paint)
+  · คง hook เดิม: `#live-feed` / `#live-feed-title` / `#debate-body`, 7 `dd[data-omega]`, 10 ปุ่ม `data-round`,
+  20 การ์ด `data-role`+`data-vote` (สนับสนุน/คัดค้าน/งดออกเสียง/รอเสียง), เฟส 10 รอบ, empty state
+- **performance gates ที่วัดแล้ว**: `backdrop-filter` 0, `filter: blur` 0, `@keyframes` 0, idle animation 0,
+  poll ที่ข้อมูลไม่เปลี่ยน = 0 DOM mutations (guarded `setText`/`setAttr` + signature short-circuit + reuse การ์ด),
+  ปุ่มรอบ 44px, breakpoints 1179/768/760/640/560 (การ์ด 4/2/1 คอลัมน์, ปุ่มรอบ 10/5), contrast ≥4.5:1 ทั้ง 2 ธีม
+  · `live.js` fetch `/api/llm-god/live` ทุก 2000ms + `AbortController` + `visibilitychange`; connection badge
+  เป็น "กำลังเชื่อมต่อ..." เฉพาะ force/ยังไม่มีข้อมูล (ไม่กระพริบทุก poll)
+- **tests**: `scripts/test_live_feed_ui.js` เขียนใหม่ 245 static checks (ของเดิม 138 checks อ้าง `debate.js`/
+  `debate.css`/`lf-shell` ที่ไม่มีแล้ว) — ผ่าน · `test_live_debate.py` 5 · `test_llm_god_v10.py` 10 ·
+  `test_llm_god_frontend_contract.js` 65 · architecture · accessibility 28 · cache-bust 6 · docs 6
+
 ## 2026-12-22 — LLM GOD V10 `spread-v1` (5 ชุดกระจายทุกตำแหน่ง) + DeepSeek Live: Live Feed ธีมมืด
 
 - **ทำไม**: `v5.search` คัด top-5 ตาม product score ของ `probs` รายตำแหน่ง (แต่ละตำแหน่งอิสระกัน) →
