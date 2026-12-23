@@ -853,6 +853,14 @@ function _formulaGroupKey(source,title=''){
 
 function _formulaTargetLabel(title,source,highlights=[]){
   if(title.startsWith('RLL'))return 'Target: รางวัลที่ 1 ตรง 6 หลัก';
+  if(title.startsWith('LLM GOD V10')) return 'Target: รางวัลที่ 1 ตรง 6 หลัก';
+  if(title.startsWith('LLM GOD V9'))return 'Target: รางวัลที่ 1 ตรง 6 หลัก';
+  if(title.startsWith('LLM GOD V8'))return 'Target: รางวัลที่ 1 ตรง 6 หลัก';
+  if(title.startsWith('LLM GOD V7'))return 'Target: รางวัลที่ 1 ตรง 6 หลัก';
+  if(title.startsWith('LLM GOD V6'))return 'Target: รางวัลที่ 1 ตรง 6 หลัก';
+  if(title.startsWith('LLM GOD V5'))return 'Target: รางวัลที่ 1 ตรง 6 หลัก';
+  if(title.startsWith('LLM GOD V4'))return 'Target: รางวัลที่ 1 ตรง 6 หลัก';
+  if(title.startsWith('LLM GOD V3'))return 'Target: รางวัลที่ 1 ตรง 6 หลัก';
   if(title.startsWith('LLM GOD'))return 'Target: Pool 1-5 (168 เลข)';
   if(title.startsWith('D2')||title.startsWith('X2'))return 'Target: front 3';
   if(title.startsWith('D3')||title.startsWith('X3')||title.startsWith('C3'))return 'Target: back 3';
@@ -913,7 +921,7 @@ function _renderFormulaSummary({grouped,codexCards,patternCards=[],eCards,imperi
     ['สูตร Hermes (pool 1-4)',counts.HM,'Hermes · ทดลอง'],
     ['รางวัลที่ 1 · สมมติฐาน',counts.FANO,'ระนาบฟาโน v4 + v5 · แยกจาก Picks · เลือก 2 เลขจากโมเดลย้อนหลัง'],
     ['RLL · LLM สด',counts.RLL,'เรียนจากจำนวนหลักที่ตรง ไม่ใช่เงินรางวัล · ยังไม่มีหลักฐาน'],
-    ['LLM GOD · 5 ชุด pool 1-5',counts.LLMGOD,'4 ขั้นตอน · 8 arm · คาดหวังถูกเป็นเศษของ 1 ครั้งต่อ 451 งวด · ยังไม่มีหลักฐาน'],
+    ['LLM GOD · V10',counts.LLMGOD,'เทียบรางวัลที่ 1 งวดเดียวกัน · 5 เลขต่อรุ่น · ยังไม่มีหลักฐานว่าเหนือการสุ่ม'],
   ].map(([label,value,sub])=>`<div class="formula-summary-item"><div class="formula-summary-label">${label}</div><div class="formula-summary-value">${value}</div><div class="formula-summary-sub">${sub}</div></div>`).join('');
   el.classList.add('active');
 }

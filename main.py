@@ -143,6 +143,76 @@ def api_rll_resolve(date: str = Query(...), prize1: str = Query(...)):
         raise HTTPException(422, detail=str(exc))
 
 
+@app.get('/api/llm-god/v8')
+def api_llm_god_v8(date: str = Query(...)):
+    import llm_god_v8
+    try:
+        return llm_god_v8.forecast(date)
+    except ValueError as exc:
+        raise HTTPException(422, detail='วันที่ไม่ถูกต้องหรือปิดรับคำทำนาย V8 แล้ว') from exc
+
+@app.get('/api/llm-god/v10')
+def api_llm_god_v10(date: str = Query(...)):
+    import llm_god_v10
+    try:
+        return llm_god_v10.forecast(date)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+@app.get('/api/llm-god/v9')
+def api_llm_god_v9(date: str = Query(...)):
+    import llm_god_v9
+    try:
+        return llm_god_v9.forecast(date)
+    except ValueError as exc:
+        raise HTTPException(422, detail='วันที่ไม่ถูกต้องหรือปิดรับคำทำนาย V9 แล้ว') from exc
+
+@app.get('/api/llm-god/v7')
+def api_llm_god_v7(date: str = Query(...)):
+    import llm_god_v7
+    try:
+        return llm_god_v7.forecast(date)
+    except ValueError as exc:
+        raise HTTPException(422, detail='วันที่ไม่ถูกต้องหรือปิดรับคำทำนาย V7 แล้ว') from exc
+
+
+@app.get('/api/llm-god/v6')
+def api_llm_god_v6(date: str = Query(...)):
+    import llm_god_v6
+    try:
+        return llm_god_v6.forecast(date)
+    except ValueError as exc:
+        raise HTTPException(422, detail='วันที่ไม่ถูกต้องหรือปิดรับคำทำนาย V6 แล้ว') from exc
+
+@app.get('/api/llm-god/v5')
+def api_llm_god_v5(date: str = Query(...)):
+    import llm_god_v5
+    try:
+        return llm_god_v5.forecast(date)
+    except ValueError as exc:
+        raise HTTPException(422, detail='วันที่ไม่ถูกต้องหรือปิดรับคำทำนาย V5 แล้ว') from exc
+
+
+@app.get('/api/llm-god/v4')
+def api_llm_god_v4(date: str = Query(...)):
+    import llm_god_v4
+    try:
+        return llm_god_v4.forecast(date)
+    except ValueError as exc:
+        raise HTTPException(422, detail='วันที่ไม่ถูกต้องหรือปิดรับคำทำนาย V4 แล้ว') from exc
+
+
+@app.post('/api/llm-god/retry')
+def api_retry(request: Request, date: str = Query(...)):
+    import llm_god
+    if request.headers.get('X-LLM-Retry') != '1':
+        raise HTTPException(status_code=403, detail='X-LLM-Retry: 1 header required')
+    try:
+        return llm_god.retry_failed(date)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @app.get('/api/llm-god/formula')
 def api_llm_god_formula(date: str = Query(...)):
     """Serve the stored five tickets, or start the four-stage pipeline and return `pending`.
@@ -172,6 +242,16 @@ def api_llm_god_state():
     import llm_god
     return llm_god.state()
 
+
+@app.get('/api/llm-god/live')
+def llm_god_live(date: str = Query(None)):
+    import llm_god, god_live
+    try:
+        if date is not None:
+            date = llm_god._canonical_target(date).isoformat()
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return god_live.snapshot(date)
 
 @app.get('/api/llm-god/stages')
 def api_llm_god_stages(date: str = Query(...)):

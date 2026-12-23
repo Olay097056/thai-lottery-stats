@@ -1,18 +1,6 @@
-"""LLM GOD — five tickets from a four-stage LLM pipeline, scored on the prize 1-5 pool.
-
-Protocol `llm-god-v1`. Companion to `rll.py`, deliberately separate: its own database, its own protocol,
-its own arms. RLL answers "how many positions match prize 1"; LLM GOD answers "which five tickets would you
-buy for the prize 1-5 board".
-
-What the numbers say, and why they live in the module rather than only in the docs:
-
-  * The scored field is `pool6` — the 168 numbers a ticket can match across prizes 1-5 (1 + 2 near + 5 + 10
-    + 50 + 100). Over the 462 draws that carry a complete pool, five tickets expect **0.388 hits**: one hit
-    per ~1,191 draws, about fifty years at 24 draws a year. Nothing here can be proven in a lifetime, so the
-    card must never imply otherwise.
-  * The bandit's reward is the prize-1 proxy (mean 1.495846, sd 0.717875) because it is the statistic this
-    formula actually optimises. The pool-168 statistic (mean 3.7103, sd 0.5487, measured over 3,000
-    fixed-pool replicates) is stored beside it in `r_pool` as a readout only, never as the arm's score.
+"""LLM GOD V2. Primary outcome: any exact first prize among five distinct tickets.
+The pool is secondary. Thompson sampling uses a centered positional proxy with
+a common approximate variance, never evidence of improved exact-hit odds.
   * Every six-digit ticket has the same probability in every tier, so no arrangement of five tickets beats
     another in expectation. The pipeline searches for structure; the honest claim is "five tickets you can
     buy", never "better odds".
@@ -25,6 +13,8 @@ Design rules, mirroring RLL's and enforced by tests:
 """
 from __future__ import annotations
 
+from collections import Counter
+from functools import lru_cache
 import hashlib
 import json
 import math
@@ -38,10 +28,12 @@ from datetime import date, datetime
 from pathlib import Path
 
 import httpx
+import logging
+import llm_god_v3 as v3
 
 import astra
 
-PROTOCOL = 'llm-god-v1'
+PROTOCOL = 'llm-god-v2'
 MODEL = os.environ.get('LLM_GOD_MODEL', 'deepseek/deepseek-v4.1-flash')
 BASE_URL = os.environ.get('LLM_GOD_BASE_URL', 'https://api.commandcode.ai/provider/v1')
 MIN_VALID_DRAWS = 20
@@ -344,7 +336,7 @@ def _stage_prompt(stage, *, target, arm, facts=None, history_lines=None, analysi
             'Your candidates:',
             json.dumps(candidates, ensure_ascii=False),
             'Critique every candidate against the analysis. Be adversarial: a candidate you cannot justify',
-            'from a measurement is a candidate to reject. Score each 0-10 and say what would falsify it.',
+            'from a measurement is a candidate to reject. Score each 0-10, say what would falsify it, and leave at least five eligible candidates by ranking relative merit.',
             'Reply with exactly this JSON and nothing else:',
             '{"scored":[{"number":"000000","score":0,"why":"…"}],"rejected":["000000"],"note":"…"}',
         ]
@@ -359,10 +351,11 @@ def _stage_prompt(stage, *, target, arm, facts=None, history_lines=None, analysi
             'ordered so the first is the one your critique supports most strongly. Never return a number',
             'from your own rejected list.',
             'Reply with exactly this JSON and nothing else:',
-            '{"numbers":["000000","000000","000000","000000","000000"],"rationale":"…"}',
+            'Return a JSON object with numbers (array of exactly five strings copied verbatim from your candidates) and rationale (string).',
         ]
     else:
         raise ValueError(f'unknown stage: {stage}')
+    parts.insert(0, 'Primary goal: exact six-digit first prize. Treat other tiers separately as context only. Partial matches do not predict a win.')
     return '\n'.join(parts)
 
 
@@ -527,8 +520,33 @@ def _store_stage(db, target_date, record):
                 record.get('error')))
 
 
+@lru_cache(maxsize=128)
+def _set_mean(numbers):
+    """Exact uniform expectation of max correct positions for this particular set."""
+    states = Counter({(0,) * len(numbers): 1})
+    for column in zip(*numbers):
+        patterns = Counter(tuple(int(d == digit) for d in column) for digit in '0123456789')
+        following = Counter()
+        for scores, count in states.items():
+            for delta, weight in patterns.items():
+                following[tuple(a + b for a, b in zip(scores, delta))] += count * weight
+        states = following
+    return sum(max(scores) * count for scores, count in states.items()) / 1_000_000
+
+
+def _exact_stats(db):
+    n, hits = db.execute('SELECT COUNT(*), COALESCE(SUM(payout),0) FROM llm_god_rewards '
+                         'WHERE protocol=?', (PROTOCOL,)).fetchone()
+    chance = CANDIDATES / 1_000_000
+    return {'resolved': n, 'hits': hits, 'chance': chance, 'expected': n * chance,
+            'rate': hits / n if n else None}
+
+
 def _live_context(db, payload):
     """Current arm state and this draw's reward, derived at read time without rewriting the record."""
+    payload['exact_first'] = _exact_stats(db)
+    if payload.get('numbers'):
+        payload['set_mean'] = _set_mean(tuple(payload['numbers']))
     payload['arm_state_now'] = {arm: dict(state) for arm, state in _arm_rows(db).items()}
     row = db.execute('SELECT r, r_pool, payout, matched, pool_matched, resolved_at FROM llm_god_rewards'
                      ' WHERE target_date=? AND protocol=?',
@@ -537,6 +555,12 @@ def _live_context(db, payload):
                          {'r': int(row[0]), 'r_pool': None if row[1] is None else int(row[1]),
                           'payout': bool(row[2]), 'matched': row[3], 'pool_matched': row[4],
                           'resolved_at': row[5]})
+    if payload.get('status') == 'ok':
+        try:
+            payload['v3'] = v3.attach(db, payload, lambda: datetime.now(astra.THAILAND_TZ), _target_is_open)
+        except (ValueError, KeyError, TypeError, sqlite3.Error):
+            logging.exception('V3 unavailable; retaining V2')
+            payload['v3'] = None
     return payload
 
 
@@ -553,12 +577,13 @@ def stages_for(target_date):
 
 # ─── the pipeline ────────────────────────────────────────────────────────────
 
-def _run_stage(stage, prompt, call_model, on_stage=None):
+def _run_stage(stage, prompt, call_model, on_stage=None, eligible=None):
     """One stage, one retry. Returns (parsed value or None, record). Never raises.
 
     The record is emitted through `on_stage` before returning, so a pipeline that dies at stage 3 leaves
     stages 1 and 2 persisted — otherwise "failed" and "never ran" look identical from the database.
     """
+    import god_live
     record: dict = {'stage': stage, 'status': 'ok', 'latency_ms': 0, 'usage': None, 'error': None,
                     'attempts': 0, 'prompt_sha256': hashlib.sha256(prompt.encode()).hexdigest()}
     for attempt_no in (1, 2):
@@ -566,6 +591,7 @@ def _run_stage(stage, prompt, call_model, on_stage=None):
             prompt + '\nretry: the previous answer did not satisfy the contract. Return only the JSON'
                      ' object described above, with nothing before or after it.')
         try:
+            god_live.start(stage, attempt_no)
             result = call_model(text, stage=stage,
                                 max_tokens=STAGE_TOKEN_BUDGET[stage] * (3 if attempt_no == 2 else 1))
             record['latency_ms'] = (record['latency_ms'] or 0) + (result.get('latency_ms') or 0)
@@ -574,6 +600,9 @@ def _run_stage(stage, prompt, call_model, on_stage=None):
             record['attempts'] = attempt_no
             record['status'] = 'ok' if attempt_no == 1 else 'ok_on_retry'
             value = _parse_stage(stage, result['content'])
+            if eligible is not None and not set(value).issubset(eligible):
+                raise ParseError('selection outside non-rejected candidates')
+            god_live.finish(record)
             if on_stage:
                 on_stage(record)
             return value, record
@@ -591,6 +620,7 @@ def _run_stage(stage, prompt, call_model, on_stage=None):
             record['status'] = 'retried' if attempt_no == 1 else 'failed'
             if attempt_no == 2:
                 break
+    god_live.finish(record)
     if on_stage:
         on_stage(record)
     return None, record
@@ -626,9 +656,16 @@ def run_pipeline(target, arm, *, pool_draws, facts, history_lines, call_model, o
     if critique is None:
         return None, records, parts
 
+    rejected = critique.get('rejected', [])
+    eligible = set(candidates) - set(map(str, rejected)) if isinstance(rejected, list) else set()
+    select_candidates = [c for c in candidates if c in eligible]
+    select_scores = [{'number': x['number'], 'score': x['score']} for x in critique.get('scored', [])
+                     if isinstance(x, dict) and isinstance(x.get('number'), str)
+                     and x.get('number') in eligible and isinstance(x.get('score'), (int, float))]
     numbers, rec = _run_stage('select', _stage_prompt(
-        'select', target=target, arm=arm, candidates=candidates, critique=critique),
-        call_model, on_stage)
+        'select', target=target, arm=arm, candidates=select_candidates,
+        critique={'scored': select_scores}),
+        call_model, on_stage, eligible=eligible)
     records.append(rec)
     return numbers, records, parts
 
@@ -706,7 +743,7 @@ def formula_forecast(target_date, *, call_model=None, now=None, db_path=None):
                    'candidates': parts.get('candidates'),
                    'source': 'server_live_llm'}
         _store_record(db, target, payload)
-        return payload
+        return _live_context(db, payload)
 
 
 def _results_by_date(history):
@@ -773,7 +810,7 @@ def resolve(target_date, prize1, pool=None):
         n, sum_r = (state[0], state[1]) if state else (0, 0.0)
         db.execute('INSERT INTO llm_god_arms (protocol, arm_id, n, sum_r) VALUES (?,?,?,?)'
                    ' ON CONFLICT(protocol, arm_id) DO UPDATE SET n=excluded.n, sum_r=excluded.sum_r',
-                   (PROTOCOL, row['arm'], n + 1, sum_r + best))
+                   (PROTOCOL, row['arm'], n + 1, sum_r + best - _set_mean(tuple(row['numbers'])) + CHANCE_MEAN))
         return {'ok': True, 'target_date': day, 'r': best, 'r_pool': pool_best,
                 'payout': bool(payout), 'matched': matched, 'created': True}
 
@@ -787,6 +824,42 @@ def resolve_pending(history=None, *, dry_run=False):
     """
     history = astra.load_existing_astra_history() if history is None else history
     results = _results_by_date(history)
+    if not dry_run:
+        try:
+            import llm_god_v10
+            llm_god_v10.settle(results)
+        except Exception:
+            logging.exception('llm_god_v10 settle failed')
+        try:
+            import llm_god_v9
+            llm_god_v9.settle(results)
+        except Exception:
+            logging.exception('V9 settlement failed; continuing earlier versions')
+        try:
+            import llm_god_v8
+            llm_god_v8.settle(results)
+        except Exception:
+            logging.exception('V8 settlement failed; continuing earlier versions')
+        try:
+            import llm_god_v7
+            llm_god_v7.settle(results)
+        except Exception:
+            logging.exception('V7 settlement failed; continuing earlier versions')
+        try:
+            import llm_god_v6
+            llm_god_v6.settle(results)
+        except Exception:
+            logging.exception('V6 settlement failed; continuing earlier versions')
+        try:
+            import llm_god_v5
+            llm_god_v5.settle(results)
+        except Exception:
+            logging.exception('V5 settlement failed; continuing earlier versions')
+        try:
+            import llm_god_v4
+            llm_god_v4.settle(results)
+        except Exception:
+            logging.exception('V4 settlement failed; continuing V2/V3')
 
     stored = []
     with connection() as db:
@@ -809,7 +882,15 @@ def resolve_pending(history=None, *, dry_run=False):
             out.append({'target_date': day, 'status': 'would_resolve', 'r': best,
                         'r_pool': pool_best, 'payout': matched == prize1, 'prize1': prize1})
             continue
-        resolved = resolve(day, prize1, pool)
+        # The sweep already has a complete input snapshot. Don't implicitly reload
+        # the production cache if that snapshot carries only the first prize.
+        resolved = resolve(day, prize1, pool or [])
+        # Only the cache sweep settles V3. Never learn from arbitrary API submissions.
+        try:
+            with connection() as db:
+                v3.settle(db, day, prize1, payload, datetime.now(astra.THAILAND_TZ), _target_is_open)
+        except (ValueError, KeyError, TypeError, sqlite3.Error):
+            logging.exception('V3 settlement failed for %s', day)
         out.append({'target_date': day,
                     'status': 'resolved' if resolved['created'] else 'already_resolved',
                     'r': resolved['r'], 'r_pool': resolved['r_pool'],
@@ -847,6 +928,7 @@ def state():
                 'corpus_draws': corpus_draws,
                 'pool_mean_size': round(pool_mean_size, 4),
                 'expected_hits': round(expected_hits, 4),
+                'exact_first': _exact_stats(db), 'arm_metric': 'centered_position_proxy',
                 'arms': arms, 'resolved': int(rewards[0] or 0),
                 'mean_r': round((rewards[1] or 0) / rewards[0], 6) if rewards[0] else None,
                 'payouts': int(rewards[2] or 0),
@@ -857,6 +939,31 @@ def state():
 
 def job_status(target_date):
     return _jobs.get(_target_key(target_date))
+
+
+def retry_failed(day):
+    """Archive a cached unavailable failure for an open target and restart its job."""
+    target = _canonical_target(day)
+    now = datetime.now(astra.THAILAND_TZ)
+    key = _target_key(target)
+    with connection() as db:
+        db.execute('BEGIN IMMEDIATE')
+        row = db.execute('SELECT payload FROM llm_god_forecasts WHERE target_date=? AND protocol=?',
+                         (key, PROTOCOL)).fetchone()
+        if row is None:
+            raise ValueError('no cached forecast to retry for this target')
+        stored = json.loads(row[0])
+        rewarded = db.execute(
+            'SELECT 1 FROM llm_god_rewards WHERE target_date=? AND protocol=?',
+            (key, PROTOCOL)).fetchone() is not None
+        if stored.get('status') == 'unavailable' and _target_is_open(target, now) and not rewarded:
+            db.execute('CREATE TABLE IF NOT EXISTS llm_god_failures (target_date TEXT, protocol TEXT,'
+                       ' payload TEXT, archived_at TEXT, PRIMARY KEY (target_date, protocol, archived_at))')
+            db.execute('INSERT INTO llm_god_failures VALUES (?,?,?,?)',
+                       (key, PROTOCOL, row[0], now.isoformat()))
+            db.execute('DELETE FROM llm_god_forecasts WHERE target_date=? AND protocol=?'
+                       ' AND payload=?', (key, PROTOCOL, row[0]))
+    return ensure_precomputed(day)
 
 
 def ensure_precomputed(target_date, *, call_model=None, now=None, wait=False, db_path=None):
@@ -882,12 +989,15 @@ def ensure_precomputed(target_date, *, call_model=None, now=None, wait=False, db
         raise ClosedTarget('target draw already happened')
 
     def work():
+        import god_live
+        god_live.begin(key)
         try:
             formula_forecast(key, call_model=call_model, now=now, db_path=db_path)
             _jobs[key] = 'done'
         except Exception as exc:                      # the job's failure is recorded, not raised
             _jobs[key] = f'failed: {exc}'
         finally:
+            god_live.end()
             _jobs.pop(key + '#running', None)
 
     with _job_lock:

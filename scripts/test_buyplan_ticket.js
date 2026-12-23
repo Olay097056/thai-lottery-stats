@@ -184,4 +184,12 @@ const commonUnderBudgetTicketHtml = bpEditableTicketHtml(commonUnderBudgetTicket
 check('a 500฿ budget at 80฿ per ticket explicitly shows the 20฿ remainder', commonUnderBudgetTicket.totalStake === 480 && commonUnderBudgetTicketHtml.includes('เหลืองบ 20฿'));
 check('ticket plan shows no remaining or overrun status when spend exactly matches budget', !ticketHtml.includes('bp-budget-remaining') && !ticketHtml.includes('bp-budget-overrun'));
 
+const god = {date:'2031-01-01',numbers:['000001','110001','220001','330001','440001']};
+const picks = sandbox.bpGodSources(god.date,god);
+check('V2 rejects stale draws', sandbox.bpGodSources('2031-01-16',god).length===0);
+check('V2 rejects duplicate output', sandbox.bpGodSources(god.date,{...god,numbers:Array(5).fill('000001')}).length===0);
+const v2Plan = tp({ticketSources:[...picks,{num:'000001',label:'Mix'},{num:'abc123'}]});
+check('safe spreads over all six-digit choices sharing one ending',v2Plan.rows.length===5&&v2Plan.rows.every(r=>r.qty===1));
+check('same number merged, leading zeros intact',v2Plan.rows[0].num==='000001'&&v2Plan.rows[0].sources.length===2);
+
 console.log(`OK: ${passed} checks passed`);

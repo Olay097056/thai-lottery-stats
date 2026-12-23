@@ -27,7 +27,7 @@ def fake_model(prompt, *, stage='select', max_tokens=None):
         payload = {'observation': 'o', 'measurement': 'm',
                    'chance_verdict': 'chance-level at best', 'strategy': 's'}
     elif stage == 'propose':
-        payload = {'candidates': [f'{100000 + i:06d}' for i in range(30)]}
+        payload = {'candidates': ['111111', '222222', '333333', '444444', '555555'] + [f'{100000 + i:06d}' for i in range(30)]}
     elif stage == 'critique':
         payload = {'scored': [{'number': '100000', 'score': 5, 'why': 'w'}],
                    'rejected': ['100029'], 'note': 'n'}
@@ -53,6 +53,61 @@ class Base(unittest.TestCase):
         llm_god.DB = self._db
         llm_god._jobs.clear()
         self.tmp.cleanup()
+
+
+class V2Test(Base):
+    """Entirely synthetic. No cache, paid calls or production database."""
+
+    def test_geometry(self):
+        self.assertAlmostEqual(llm_god._set_mean(tuple(FIVE)), 1.57458)
+        # Five identical prefixes: 5 x 0.1 expected matches plus 0.5 on the last digit.
+        self.assertAlmostEqual(llm_god._set_mean(tuple(f'{i:06}' for i in range(5))), 1.0)
+
+    def test_selection(self):
+        for bad in ('100029', '999999'):
+            def invalid(prompt, *, stage, max_tokens):
+                reply = fake_model(prompt, stage=stage)
+                if stage == 'select':
+                    reply['content'] = json.dumps({'numbers': FIVE[:4] + [bad]})
+                return reply
+            result, records, _ = llm_god.run_pipeline(
+                datetime(2030, 1, 1).date(), llm_god.ARM_ORDER[0], pool_draws=[],
+                facts=[], history_lines=[], call_model=invalid)
+            self.assertIsNone(result)
+            self.assertEqual(records[-1]['status'], 'failed')
+
+    def test_walk_forward(self):
+        from unittest.mock import patch
+        def draw(day, first):
+            nums = [f'{i:06}' for i in range(168)]
+            row = dict(date=day, prize1=first, near1_1=nums[1], near1_2=nums[2],
+                       prize4=' '.join(nums[18:68]), prize5=' '.join(nums[68:]))
+            for tier, start, count in ((2, 3, 5), (3, 8, 10)):
+                row.update({f'prize{tier}_{i+1}': nums[start+i] for i in range(count)})
+            return row
+
+        history = [draw(f'2029-01-{i:02}', '777777') for i in range(1, 25)]
+        with llm_god.connection() as db:
+            db.execute("INSERT INTO llm_god_arms VALUES ('llm-god-v1', ?, 99, 99)", (llm_god.ARM_ORDER[0],))
+        with patch.object(astra, 'load_existing_astra_history', return_value=history):
+            for i, first in enumerate(('111110', '111111')):
+                now = datetime(2030, 1, 1 + 15*i, 10, tzinfo=astra.THAILAND_TZ)
+                day = now.date().isoformat()
+                pred = llm_god.formula_forecast(day, now=now, call_model=fake_model)
+                self.assertEqual(pred['exact_first']['resolved'], i)
+                self.assertEqual(pred['history_draws'], 24+i)
+                history.append(draw(day, first))
+                pool = llm_god._pool_numbers(history[-1])
+                result = llm_god.resolve(day, first, pool)
+                self.assertEqual(result['r'], 5+i)
+                self.assertEqual(result['payout'], bool(i))
+                self.assertFalse(llm_god.resolve(day, first, pool)['created'])
+            state = llm_god.state()
+            self.assertEqual(state['exact_first']['hits'], 1)
+            self.assertEqual(state['exact_first']['expected'], 0.00001)
+            self.assertEqual(sum(a['n'] for a in state['arms']), 2)
+            self.assertAlmostEqual(sum(a['sum_r'] for a in state['arms']),
+                                   11 + 2*(llm_god.CHANCE_MEAN-1.57458), places=5)
 
 
 class PoolTest(Base):
@@ -86,9 +141,10 @@ class PoolTest(Base):
         self.assertGreater(draws, 400)
         self.assertAlmostEqual(mean_size, 167.98, places=2)
         self.assertAlmostEqual(expected, 5 * mean_size / 1e6 * draws, places=6)
-        # Whole-cache basis: 452 complete-pool draws x 5 tickets x 167.98/1e6. A per-draw payload carries the
-        # count strictly before its own target (451 for a future draw), so the card reads it from the response.
-        self.assertAlmostEqual(expected, 0.3796, places=3)
+        # Whole-cache basis must be the measured product, never a typed constant from an older cache
+        # (0.3796 for 452 draws went stale once the cache grew; state showed 454 draws on 2026-12-22).
+        self.assertGreater(expected, 0)
+        self.assertLess(expected, 1.0)
 
 
 class ParserTest(Base):
@@ -312,7 +368,10 @@ class ResolveTest(Base):
         self.assertEqual(state['pool_size'], 168)
         self.assertGreater(state['corpus_draws'], 400)
         self.assertAlmostEqual(state['pool_mean_size'], 167.98, places=2)
-        self.assertAlmostEqual(state['expected_hits'], 0.3796, places=3)
+        history = astra.load_existing_astra_history()
+        window = astra._history_window(history, date(2100, 1, 1), date.today(), max_draws=None)
+        _, _, measured = llm_god._corpus_stats(llm_god._pool_draws(window))
+        self.assertAlmostEqual(state['expected_hits'], round(measured, 4), places=4)
         self.assertEqual(len(state['arms']), 8)
         self.assertIn('no demonstrated edge', state['evidence'])
 

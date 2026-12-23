@@ -995,6 +995,304 @@ function _llmGodChance(numbers,poolSize){
   const p=1-Math.pow(1-size/1e6,new Set(set).size);
   return {pPerDraw:p,pct:p*100,perHit:1/p,k:new Set(set).size,poolSize:size};
 }
+function _llmGodV9Card(v,day){
+  if(!v?.ok||v.protocol!=='llm-god-v9'||v.target_date!==day||!Array.isArray(v.numbers)||
+     v.numbers.length!==5||new Set(v.numbers).size!==5||!v.numbers.every(x=>typeof x==='string'&&/^[0-9]{6}$/.test(x)))return '';
+  const fmt=x=>{
+    if(typeof x!=='number'||!Number.isFinite(x))return '—';
+    if(x===0)return '0';
+    if(Number.isSafeInteger(x))return String(x);
+    const r=Number(x.toPrecision(5));
+    return Number.isFinite(r)?String(r):'—';
+  };
+  const keyOk=k=>typeof k==='string'&&/^[A-Za-z0-9_]+$/.test(k);
+  const obj=o=>(o&&typeof o==='object'&&!Array.isArray(o))?o:null;
+  const has=(o,k)=>!!obj(o)&&Object.prototype.hasOwnProperty.call(o,k);
+  const pairs=(o,keys)=>keys.filter(k=>keyOk(k)&&has(o,k)).map(k=>`${k}:${fmt(o[k])}`).join(', ')||'—';
+  const comp=obj(v.comparison)||{};
+  const lines=[];
+  lines.push(`<div>รอบทดลอง ${fmt(v.trial_count)} · หลักฐาน ${v.evidence===true?'มี':v.evidence===false?'ไม่มี':'—'} · เป็นการสำรวจเท่านั้น</div>`);
+  const common=typeof comp.common==='number'&&Number.isFinite(comp.common)?comp.common:null;
+  const wins=(common!==null&&common>0&&obj(comp.wins))?pairs(comp.wins,['v2','v3','v4','v5','v6','v7','v8','v9','control']):'—';
+  lines.push(`<div>ถูก ${fmt(comp.hits)} จาก ${fmt(comp.draws)} งวด · งวดร่วม ${fmt(comp.common)} · ชนะเฉพาะงวดร่วม ${wins}</div>`);
+  const ci=Array.isArray(comp.ci)&&comp.ci.length===2?comp.ci:[null,null];
+  lines.push(`<div>MRR ${fmt(comp.mrr)} · log_loss ${fmt(comp.log_loss)} · Brier ${fmt(comp.brier)} · ECE ${fmt(comp.ece)} · CI [${fmt(ci[0])}, ${fmt(ci[1])}] · p ${fmt(comp.p_value)}</div>`);
+  lines.push(`<div>จำนวนเลขซ้ำในงวดเดียวกัน · ไม่ใช่คะแนนอิสระ ${pairs(v.agreement,['v2','v3','v4','v5','v6','v7','v8'])}</div>`);
+  const r=obj(v.result);
+  if(r){
+    const actual=(typeof r.actual==='string'&&/^[0-9]{6}$/.test(r.actual))?r.actual:'—';
+    const ranks=obj(r.ranks)?Object.keys(r.ranks).filter(keyOk).sort().map(k=>`${k}:${fmt(r.ranks[k])}`).join(', ')||'—':'—';
+    lines.push(`<div>ผลจริง ${actual} · ${r.hit===true?'ถูก':r.hit===false?'ไม่ถูก':'—'} · อันดับ ${fmt(r.rank)} · อันดับรายรุ่น {${ranks}}</div>`);
+  }else lines.push(`<div>ผลจริง —</div>`);
+  const sim=obj(v.simulation);
+  if(sim){
+    const gs=obj(sim.groups)||{};
+    const parts=['uniform','weak','serial','shift','adversarial','decay'].filter(k=>has(gs,k)).map(k=>{
+      const g=obj(gs[k])||{};
+      return `${k}{n ${fmt(g.n)} · flags ${fmt(g.flags)} · mean_gain ${fmt(g.mean_gain)} · shuffled_flags ${fmt(g.shuffled_flags)} · mean_shuffled_gain ${fmt(g.mean_shuffled_gain)}}`;
+    }).join(' ');
+    lines.push(`<div>ผลจำลอง ${fmt(sim.worlds)} สถานการณ์ · ค่าเฉลี่ย gain เทียบการสุ่มเท่าเทียม · ${parts||'—'}</div>`);
+  }
+  const summary=`ข้อมูลฝึก ${fmt(v.training)} งวด · งวดร่วม ${fmt(comp.common)} งวด · ${fmt(v.trial_count)} รอบทดลอง · เป็นการสำรวจเท่านั้น · โอกาสเมื่อสุ่มเท่าเทียม 0.0005% · shadow ไม่มีการเพิ่มเข้าแผนซื้อ`;
+  return _mkFormulaCard('LLM GOD V9 · รางวัลที่ 1','LLM GOD V9',lines,v.numbers,summary,'ทดลอง');
+}
+function _llmGodV8Card(v,day){
+  if(!v?.ok||v.protocol!=='llm-god-v8'||v.target_date!==day||!Array.isArray(v.numbers)||
+     v.numbers.length!==5||new Set(v.numbers).size!==5||!v.numbers.every(x=>typeof x==='string'&&/^[0-9]{6}$/.test(x)))return '';
+  const dash='—';
+  const keyRe=/^[A-Za-z0-9_]+$/;
+  const obj=x=>(x&&typeof x==='object'&&!Array.isArray(x))?x:{};
+  const display=x=>{
+    if(typeof x==='number'&&Number.isFinite(x)){
+      if(Number.isInteger(x))return String(x);
+      const r=Number(x.toPrecision(5));
+      return r===0?dash:String(r);
+    }
+    if(typeof x==='string'&&/^[0-9]{6}$/.test(x))return x;
+    return dash;
+  };
+  const metric=display;
+  const row=(label,value)=>`<div class='formula-line'><span>${label}</span>: <span>${value}</span></div>`;
+  const cmp=obj(v.comparison);
+  const wins=obj(cmp.wins);
+  const res=(v.result&&typeof v.result==='object'&&!Array.isArray(v.result))?v.result:null;
+  const agree=obj(v.agreement);
+  const diag=obj(v.diagnostics);
+  const sim=(v.simulation&&typeof v.simulation==='object'&&!Array.isArray(v.simulation))?v.simulation:null;
+  const common=display(cmp.common);
+  const hits=display(cmp.hits);
+  const draws=display(cmp.draws);
+  const ci=Array.isArray(cmp.ci)&&cmp.ci.length>=2?`[${display(cmp.ci[0])}, ${display(cmp.ci[1])}]`:dash;
+  const winKeys=['v2','v3','v4','v5','v6','v7','v8','control'];
+  const winsText=winKeys.map(k=>`${k.toUpperCase()} ${display(wins[k])}`).join(' · ');
+  const agreeKeys=['v2','v3','v4','v5','v6','v7'];
+  const agreeText=agreeKeys.filter(k=>Object.prototype.hasOwnProperty.call(agree,k)).map(k=>`${k.toUpperCase()} ${display(agree[k])}`).join(' · ')||dash;
+  const rankText=res?display(res.rank):dash;
+  const ranks=res?obj(res.ranks):{};
+  const ranksText=Object.entries(ranks).filter(([k])=>keyRe.test(k)).map(([k,r])=>`${k} ${typeof r==='number'&&Number.isFinite(r)?display(r):dash}`).join(' · ')||dash;
+  const diagnosticsText=Object.entries(diag).filter(([k,x])=>keyRe.test(k)&&typeof x==='number'&&Number.isFinite(x)).map(([k,x])=>`${k}=${display(x)}`).join(' · ')||dash;
+  const simGroups=sim?obj(sim.groups):{};
+  const simText=sim?Object.entries(simGroups).filter(([k])=>keyRe.test(k)).map(([k,g0])=>{
+    const g=obj(g0);
+    return `${k} n=${display(g.n)} flags=${display(g.flags)} shuffled_flags=${display(g.shuffled_flags)} mean_gain=${display(g.mean_gain)} mean_shuffled_gain=${display(g.mean_shuffled_gain)} log vs random`;
+  }).join(' · ')||dash:dash;
+  const actualText=res?display(res.actual):dash;
+  const hitText=res?(res.hit===true?'ตรง':res.hit===false?'ไม่ตรง':dash):dash;
+  const evidence=v.evidence===true?'พบสัญญาณเบื้องต้น':'ยังไม่พบสัญญาณ';
+  const lines=[
+    `<div class='formula-line'><span>V8 ถูก ${hits} จาก ${draws} งวด</span></div>`,
+    row('จำนวนงวดร่วม', common),
+    row('ผลรางวัล', `actual ${actualText} · hit ${hitText}`),
+    row('อันดับ (rank)', rankText),
+    row('อันดับรายโมเดล', ranksText),
+    row('เลขซ้ำกับรุ่นอื่น (ไม่ใช่คะแนนเสียงอิสระ)', agreeText),
+    row('จำนวนครั้งที่ถูกในงวดร่วม', winsText),
+    row('MRR', metric(cmp.mrr)),
+    row('Log loss', metric(cmp.log_loss)),
+    row('Brier', metric(cmp.brier)),
+    row('ECE', metric(cmp.ece)),
+    row('p-value', metric(cmp.p_value)),
+    row('CI', ci),
+    row('หลักฐานเชิงสำรวจ', evidence),
+    row('การตรวจสัญญาณ', diagnosticsText),
+    row('จำนวนงวดโดยประมาณสำหรับกำลังทดสอบ 80% (เพิ่ม 0.1 / 0.5 / 1 จุดเปอร์เซ็นต์)', `${display(diag.power_n?.['0.001'])} · ${display(diag.power_n?.['0.005'])} · ${display(diag.power_n?.['0.01'])}`),
+    row('ข้อมูลจำลอง', `${display(sim?.worlds)} worlds · ${simText}`),
+    `<div class='formula-note'>เป็นการสำรวจเท่านั้น · 0.0005% · ยังไม่มีหลักฐานว่าเหนือการสุ่ม</div>`
+  ];
+  const summary=`ข้อมูลฝึก ${display(v.training)} งวด · งวดร่วม ${common} งวด · ${display(v.trial_count)} รอบทดลอง · เป็นการสำรวจเท่านั้น 0.0005%`;
+  return _mkFormulaCard('LLM GOD V8 · รางวัลที่ 1','LLM GOD V8',lines,v.numbers,summary,'ทดลอง');
+}
+function _llmGodV7Card(v,day){
+  if(!v?.ok||v.protocol!=='llm-god-v7'||v.target_date!==day||!Array.isArray(v.numbers)||
+     v.numbers.length!==5||new Set(v.numbers).size!==5||!v.numbers.every(x=>typeof x==='string'&&/^[0-9]{6}$/.test(x)))return '';
+  const esc=x=>String(x??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  const num=x=>{
+    if(x===null||x===undefined||x==='')return '—';
+    const y=Number(x);
+    if(!Number.isFinite(y))return '—';
+    if(Number.isInteger(y))return String(y);
+    return String(Number(y.toPrecision(5)));
+  };
+  const cmp=v.comparison&&typeof v.comparison==='object'?v.comparison:{};
+  const wins=cmp.wins&&typeof cmp.wins==='object'?cmp.wins:{};
+  const common=num(cmp.common);
+  const trials=Array.isArray(v.trials)?v.trials.length:null;
+  const ci=Array.isArray(cmp.ci)&&cmp.ci.length===2?cmp.ci:null;
+  const lines=[];
+  lines.push(`ข้อมูลฝึก ${num(v.training)} งวด · จำนวนการทดลอง ${num(trials)} ครั้ง`);
+  lines.push(`V7 ถูก ${num(cmp.hits)} จาก ${num(cmp.draws)} งวด`);
+  lines.push(`จำนวนครั้งที่ถูกบนงวดร่วม ${common} งวด (นับเฉพาะงวดร่วม): V2=${num(wins.v2)} · V3=${num(wins.v3)} · V4=${num(wins.v4)} · V5=${num(wins.v5)} · V6=${num(wins.v6)} · V7=${num(wins.v7)} · กลุ่มควบคุม=${num(wins.control)}`);
+  lines.push(`MRR=${num(cmp.mrr)} · log loss=${num(cmp.log_loss)} · Brier=${num(cmp.brier)} · ECE=${num(cmp.ece)} · p-value=${num(cmp.p_value)} · ช่วงเชื่อมั่น 95%=${ci?`[${num(ci[0])}, ${num(ci[1])}]`:'—'}`);
+  lines.push(`หลักฐาน: ${v.evidence?'มีข้อมูลเบื้องต้น':'ไม่มี'} · เป็นการสำรวจเท่านั้น · ยังไม่มีข้อสรุปว่าเหนือการสุ่ม`);
+  lines.push('เกณฑ์สุ่มล้วน 5 เลข: 0.0005% ต่องวด');
+  const res=v.result&&typeof v.result==='object'?v.result:null;
+  if(res){
+    lines.push(`ผลที่ตรวจ: เลขจริง ${esc(res.actual)} · ถูกหรือไม่ ${res.hit?'ใช่':'ไม่'} · อันดับ ${num(res.rank)}`);
+    lines.push(`log loss=${num(res.log_loss)} · Brier=${num(res.brier)}`);
+    const rk=res.ranks&&typeof res.ranks==='object'&&!Array.isArray(res.ranks)?res.ranks:{};
+    const ranks=Object.entries(rk).filter(([k])=>/^[A-Za-z0-9_]+$/.test(k)).map(([k,x])=>`${k}=${num(x)}`);
+    if(ranks.length)lines.push('อันดับรุ่น (จาก 1,000,000): '+ranks.join(' · '));
+  }
+  const sim=v.simulation&&typeof v.simulation==='object'?v.simulation:null;
+  lines.push('หมายเหตุ: การจำลองเป็นข้อมูลสังเคราะห์ ไม่ใช่ข้อมูลจริง');
+  if(sim){
+    lines.push(`การจำลอง ${num(sim.worlds)} โลก · ข้อมูลสังเคราะห์ ไม่ใช่ข้อมูลจริง`);
+    const gs=sim.groups&&typeof sim.groups==='object'?sim.groups:{};
+    Object.entries(gs).forEach(([k,g])=>{
+      if(!g||typeof g!=='object')return;
+      lines.push(`กลุ่ม ${esc(k)}: จำนวนรอบ ${num(g.n)} · ธง ${num(g.flags)} · ธงหลังสลับ ${num(g.shuffled_flags)} · ค่าเฉลี่ย natural log likelihood ที่ดีกว่าการสุ่มสม่ำเสมอ ${num(g.mean_gain)}`);
+    });
+  }
+  const summary=`ข้อมูลฝึก ${num(v.training)} งวด · งวดร่วม ${common} งวด · เป็นการสำรวจเท่านั้น`;
+  return _mkFormulaCard('LLM GOD V7 · รางวัลที่ 1','LLM GOD V7',lines,v.numbers,summary,'ทดลอง');
+}
+function _llmGodV6Card(v,day){
+  if(!v?.ok||v.protocol!=='llm-god-v6'||v.target_date!==day||!Array.isArray(v.numbers)||
+     v.numbers.length!==5||new Set(v.numbers).size!==5||!v.numbers.every(x=>typeof x==='string'&&/^[0-9]{6}$/.test(x)))return '';
+  const esc=x=>String(x).replace(/[&<>']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;'}[ch])).split(String.fromCharCode(34)).join('&quot;');
+  const lines=[];
+  const safeInt=x=>{const n=Number(x);return Number.isFinite(n)?Math.max(0,Math.trunc(n)):null;};
+  const fmt=x=>{const n=safeInt(x);return n===null?'—':String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',');};
+  const asciiKey=k=>typeof k==='string'&&/^[A-Za-z0-9_]+$/.test(k);
+  const firstInt=(...vals)=>{for(const x of vals){const n=safeInt(x);if(n!==null)return n;}return null;};
+  const training=safeInt(v.training)||0;
+  const trials=Array.isArray(v.trials)?v.trials:[];
+  const comparison=v.comparison&&typeof v.comparison==='object'?v.comparison:{};
+  const wins=comparison.wins&&typeof comparison.wins==='object'?comparison.wins:{};
+  const common=firstInt(comparison.common)??0;
+  const standaloneHits=comparison.hits;
+  const standaloneDraws=comparison.draws;
+  lines.push(`ข้อมูลฝึก ${fmt(training)} งวด · ทดลอง ${fmt(trials.length)} ครั้ง`);
+  if(training===0)lines.push('สถานะข้อมูลฝึก: เริ่มจากการสุ่ม');
+  lines.push(`V6 เดี่ยว: ตรง ${fmt(standaloneHits)}/${fmt(standaloneDraws)} งวด`);
+  lines.push(`งวดที่เทียบคู่ร่วม (common): ${fmt(common)} งวด`);
+  const pairs=Object.entries(wins).filter(([key])=>asciiKey(key));
+  if(pairs.length)lines.push(`จำนวนครั้งที่ตรงในงวดร่วม (hit counts, ไม่ใช่นับชนะ): ${pairs.map(([key,value])=>`${key} ${fmt(value)}/${fmt(common)}`).join(' · ')}`);
+  else lines.push(`จำนวนครั้งที่ตรงในงวดร่วม (hit counts, ไม่ใช่นับชนะ): —/${fmt(common)}`);
+  if(v.result&&typeof v.result==='object'){
+    const result=v.result;
+    const actual=typeof result.actual==='string'&&/^[0-9]{6}$/.test(result.actual)?result.actual:'—';
+    lines.push(`ผลงวดที่เลือก: ${actual} · ${result.hit?'ตรง':'ไม่ตรง'} · อันดับ ${fmt(result.rank)}/${fmt(1000000)}`);
+    const rankPairs=result.ranks&&typeof result.ranks==='object'?Object.entries(result.ranks).filter(([key])=>asciiKey(key)):[];
+    if(rankPairs.length)lines.push(`อันดับแต่ละโมเดล (จาก 1,000,000): ${rankPairs.map(([key,value])=>`${key} ${fmt(value)}/${fmt(1000000)}`).join(' · ')}`);
+    else lines.push('อันดับแต่ละโมเดล (จาก 1,000,000): —');
+  }else{
+    lines.push('ผลงวดที่เลือก: ยังไม่ตัดสิน');
+  }
+  if(v.evidence!==undefined&&v.evidence!==null){
+    let evidenceText='';
+    if(typeof v.evidence==='string')evidenceText=v.evidence;
+    else if(typeof v.evidence==='number'||typeof v.evidence==='boolean')evidenceText=String(v.evidence);
+    else if(typeof v.evidence==='object'){
+      const parts=[];
+      for(const [key,value] of Object.entries(v.evidence)){
+        if(!asciiKey(key)||value===undefined)continue;
+        let shown='';
+        if(typeof value==='number'||typeof value==='boolean'||typeof value==='string')shown=String(value);
+        else if(value!==null){try{shown=JSON.stringify(value);}catch{shown='—';}}
+        if(shown!=='')parts.push(`${key}: ${shown}`);
+      }
+      evidenceText=parts.join(' · ');
+    }
+    if(evidenceText!=='')lines.push(`หลักฐานสำรวจ (exploratory validation signal เท่านั้น): ${esc(evidenceText)} · เป็นเพียงสัญญาณประกอบ ไม่ใช่ข้อสรุปหรือคำยืนยัน`);
+  }
+  if(v.simulation&&typeof v.simulation==='object'){
+    const groups=v.simulation.groups&&typeof v.simulation.groups==='object'?v.simulation.groups:{};
+    lines.push('แบบทดสอบสมมติฐานอย่างง่าย (simple hypothesis benchmark) · ไม่ใช่ V6 · ไม่ใช่ผลทำนายจริง');
+    const groupEntries=Object.entries(groups).filter(([key,group])=>asciiKey(key)&&group&&typeof group==='object');
+    if(groupEntries.length){
+      for(const [key,group] of groupEntries){
+        const n=fmt(group.n);
+        const falseAlarm=key==='uniform'?' · สัญญาณหลอก':'';
+        lines.push(`${key}: flags ${fmt(group.flags)}/${n} · shuffled_flags ${fmt(group.shuffled_flags)}/${n}${falseAlarm}`);
+      }
+    }else{
+      lines.push('ไม่พบกลุ่มแบบทดสอบสมมติฐาน');
+    }
+  }
+  const summary=`ข้อมูลฝึก ${fmt(training)} งวด · งวดร่วม ${fmt(common)} งวด · ยังไม่มีข้อสรุป`;
+  return _mkFormulaCard('LLM GOD V6 · รางวัลที่ 1','LLM GOD V6',lines,v.numbers,summary,'ทดลอง');
+}
+
+function _llmGodV5Card(v,day){
+  if(!v?.ok||v.protocol!=='llm-god-v5'||v.target_date!==day||!Array.isArray(v.numbers)||
+     v.numbers.length!==5||new Set(v.numbers).size!==5||!v.numbers.every(x=>typeof x==='string'&&/^[0-9]{6}$/.test(x)))return '';
+  const c=v.comparison,w=c.wins,r=v.result,s=v.simulation;
+  const labels={uniform:'สุ่ม',bayes:'เบย์',recent:'งวดล่าสุด',transition:'การเปลี่ยนเลข',repeat:'เลขซ้ำ',change:'จุดเปลี่ยน',tanh:'Tanh',relu:'ReLU'};
+  const summary=`ผลตรง 6 หลักจาก ${Number(c.common)} งวดร่วม · V5 ${Number(w.v5)} · V4 ${Number(w.v4)} · V3 ${Number(w.v3)} · V2 ${Number(w.v2)} · สุ่ม ${Number(w.control)}`;
+  const lines=[
+    'ตรวจครบ 1,000,000 เลข · 5 เลขไม่ซ้ำมีโอกาส 0.0005% หากสุ่มยุติธรรม · ไม่เพิ่มในแผนซื้อ',
+    `ผล V5 ถูก ${Number(c.hits)} จาก ${Number(c.draws)} งวด · ก่อนเลือกเลขนี้มีข้อมูล ${Number(v.training)} งวด`,
+    v.change==null?'รอครบ 12 งวดก่อนใช้โครงข่ายประสาทและตรวจจุดเปลี่ยน':`น้ำหนักสมมติฐานว่าการแจกแจงเปลี่ยนกลางช่วง ${(100*Number(v.change)).toFixed(1)}% ไม่ใช่โอกาสถูกรางวัล`,
+    'น้ำหนัก · '+Object.entries(labels).map(([k,l])=>l+' '+(100*Number(v.weights[k])).toFixed(1)+'%').join(' · '),
+    r?`อันดับเลขรางวัล ${Number(r.rank).toLocaleString('en-US')} จากหนึ่งล้าน · ${r.hit?'ถูก':'ไม่ถูก'}รางวัลที่ 1`:'รอผลจริงของงวดนี้',
+    c.draws?`คะแนน Brier รายหลัก ${Number(c.brier).toFixed(4)} (สุ่ม 0.9000 ยิ่งต่ำยิ่งดี) · ค่าคลาดเคลื่อนการสอบเทียบ ${Number(c.calibration.ece).toFixed(4)} จาก ${Number(c.calibration.n)} หลัก`:'ยังไม่มีผลจริงสำหรับสอบเทียบ',
+    'ผลจำลองใช้ทดสอบระบบ ยังไม่มีหลักฐานว่าแม่นเหนือสุ่มในงวดจริง'
+  ];
+  if(s?.version===v.protocol){
+    lines.push(`ผลจำลอง ${Number(s.worlds).toLocaleString('en-US')} ชุด · จำนวนที่ผ่านเกณฑ์หลักฐาน 20 เท่า ก่อน / หลังสลับงวด`);
+    for(const [key,label] of Object.entries({uniform:'สุ่มล้วน (สัญญาณหลอก)',bias:'เอนเอียง',serial:'ขึ้นกับงวดก่อน',shift:'เปลี่ยนกลางทาง'})){
+      const g=s.groups[key];
+      lines.push(`${label} · ${Number(g.original.flags)} / ${Number(g.shuffled.flags)} จาก ${Number(g.original.n)} ชุด`);
+    }
+  }
+  return _mkFormulaCard('LLM GOD V5 · รางวัลที่ 1','LLM GOD V5',lines,v.numbers,summary,'ทดลอง');
+}
+
+function _llmGodV4Card(v,day){
+  if(!v?.ok||v.protocol!=='llm-god-v4'||v.target_date!==day||!Array.isArray(v.numbers)||
+     v.numbers.length!==5||new Set(v.numbers).size!==5||!v.numbers.every(x=>typeof x==='string'&&/^[0-9]{6}$/.test(x)))return '';
+  const c=v.comparison, w=c.wins, r=v.result, a=v.audit;
+  const labels={bayes:'เบย์',recent:'งวดล่าสุด',transition:'การเปลี่ยนเลข',neural:'โครงข่ายประสาท',genetic:'พันธุกรรม',uniform:'สุ่มสม่ำเสมอ'};
+  const summary=`ตรวจแล้ว ${Number(c.common)} งวดร่วม · V4 ถูก ${Number(w.v4)} · V3 ถูก ${Number(w.v3)} · V2 ถูก ${Number(w.v2)} · ชุดสุ่มถูก ${Number(w.control)}`;
+  const lines=[
+    'ประเมินเลข 000000–999999 อิสระจากชุด V2/V3 · เลขไม่ซ้ำ 5 ชุดมีโอกาสตรงรางวัลที่ 1 เท่ากับ 0.0005% เมื่อสุ่มยุติธรรม',
+    `ใช้ผล V4 ก่อนงวดนี้ ${Number(v.training)} งวด · ${v.training===0?'เริ่มต้นด้วยการสุ่มเมื่อคะแนนเท่ากัน':v.training<12?'รอครบ 12 งวดเพื่อฝึกโครงข่ายประสาท':'เปิดใช้โครงข่ายประสาทแล้ว'}`,
+    'น้ำหนักแบบจำลอง · '+Object.entries(labels).map(([k,label])=>label+' '+(100*Number(v.weights[k])).toFixed(1)+'%').join(' · '),
+    a.n?`ตรวจสูตรพันธุกรรมกับ ${Number(a.n)} งวดที่แยกไว้ · ผลต่างคะแนนล็อกเทียบสุ่ม ${Number(a.validation).toFixed(3)} · ${a.veto?'พักสูตรรอบนี้':'ยังอยู่ในชุดทดลอง'}`:'รอผลจริงเพื่อประเมินสูตรพันธุกรรม',
+    r?`เลขรางวัล ${String(r.actual).replace(/[^0-9]/g,'')} อยู่ลำดับ ${Number(r.ranks.ensemble).toLocaleString('en-US')} จาก 1,000,000 · ${r.hit?'ติด 5 อันดับแรก':'ไม่ติด 5 อันดับแรก'}`:'รอประกาศผลเพื่อจัดอันดับเลขรางวัลจริง',
+    `ผล V4 ทั้งหมด ${Number(c.hits)} ครั้งจาก ${Number(c.draws)} งวด`,
+    'ยังไม่มีหลักฐานว่าเหนือการสุ่ม · ไม่เพิ่มเลขเข้าแผนซื้อ'
+  ];
+  if(v.review){
+    const check=v.review;
+    lines.push(`ตรวจผลรวมความน่าจะเป็นแล้ว · จำนวนโมเดลเทียบเท่าตามน้ำหนัก ${Number(check.effective_models).toFixed(2)} จาก 6`);
+    if(check.overfit_warning)lines.push('เตือน · สูตรพันธุกรรมทำได้ดีกว่าสุ่มในช่วงฝึก แต่ต่ำกว่าสุ่มในช่วงตรวจสอบ');
+  }
+  if(r?.lost_in_blend)lines.push('หลุดจาก 5 อันดับแรกตอนรวมคะแนน · แบบที่เลือกตรง '+r.expert_hits.filter(k=>Object.hasOwn(labels,k)).map(k=>labels[k]).join(' · '));
+  if(r)lines.push('อันดับแยกตามแบบ · '+Object.entries(labels).map(([k,label])=>label+' '+Number(r.ranks[k])).join(' · '));
+  if(c.draws)lines.push(`อันดับเฉลี่ย ${Number(c.mean_rank).toFixed(1)} · จำลองอันดับสุ่ม 9,999 รอบ ค่า p เชิงสำรวจ ${Number(c.rank_p).toFixed(4)}`);
+  return _mkFormulaCard('LLM GOD V4 · รางวัลที่ 1','LLM GOD V4',lines,v.numbers,summary,'ทดลอง');
+}
+
+function _llmGodV3Card(v,day){
+  if(!v||v.protocol!=='llm-god-v3'||v.target_date!==day||!Array.isArray(v.numbers)||
+     v.numbers.length!==5||new Set(v.numbers).size!==5||!v.numbers.every(n=>typeof n==='string'&&/^[0-9]{6}$/.test(n)))return '';
+  const d=v.diagnostics, c=v.comparison, r=v.result;
+  const lines=[
+    'รางวัลที่ 1 · โอกาสตามการสุ่ม 0.0005% ต่องวดสำหรับ 5 เลขไม่ซ้ำ',
+    `เทียบเฉพาะ ${Number(c.draws)} งวดที่มีผลทั้งคู่ · V3 ถูก ${Number(c.v3)} · V2 ถูก ${Number(c.v2)} · ชุดสุ่มถูก ${Number(c.random)} · คาดหมาย ${Number(c.expected).toFixed(6)} ครั้งต่อชุด`,
+    r?`งวดนี้ V3 ${r.v3?'ถูก':'ไม่ถูก'}รางวัลที่ 1 · V2 ${r.v2?'ถูก':'ไม่ถูก'}รางวัลที่ 1 · ตรงมากสุด ${Number(r.v3_positions)} และ ${Number(r.v2_positions)} หลักตามลำดับ`:'รอผลรางวัลที่ 1 จากแคช',
+    `ใช้ตัวเลือกจาก LLM ร่วมกับ V2 จำนวน ${Number(v.candidate_count)} เลข · เลือกตรงกัน ${Number(v.overlap)} จาก 5 เลข`,
+    'ประเมินในเครื่อง 5 แบบ · เบย์ · น้ำหนักงวดล่าสุด · การเปลี่ยนเลข · คู่หลักติดกัน · คะแนนวิจารณ์ของ LLM',
+    `เรียนรู้จาก ${Number(v.training_draws)} งวดก่อนหน้า · เมื่อถอดทีละแบบ มี ${v.unstable.length} เลขที่หลุดจากชุดอย่างน้อยหนึ่งครั้ง`,
+    'ยังไม่มีหลักฐานว่าแม่นกว่าสุ่ม · แสดงเพื่อเปรียบเทียบเท่านั้น ไม่เพิ่มเลขในแผนซื้อ'
+  ];
+  if(r){
+    const why=r.v3?'เลือกเลขตรงทั้ง 6 หลัก':!r.in_candidates?'เลขรางวัลอยู่นอกชุดที่ LLM เสนอ':
+      r.rejected?'เลขรางวัลถูกคัดออกในขั้นวิจารณ์':'มีเลขรางวัลในตัวเลือก แต่ไม่ติด 5 อันดับสุดท้าย';
+    lines.push(`ตรวจผล · ${why} · มี ${r.winning_models.length} จาก 5 แบบที่จัดเลขรางวัลไว้ใน 5 อันดับแรก`);
+  }
+  if(d.trials){
+    lines.push(`จำลองสุ่ม ${Number(d.trials)} รอบ เทียบ ${Number(d.n)} งวด · เอนโทรปีต่ำสุด ${Number(d.entropy)} บิต · จุดเปลี่ยนที่เด่นที่สุดหลังงวดที่ ${Number(d.split)} ในช่วงนี้`,
+      `ค่า p ปรับแล้วสำหรับความถี่ / เอนโทรปี / จุดเปลี่ยน ตามลำดับ ${d.adjusted_p.map(x=>Number(x).toFixed(3)).join(' / ')} · ${d.flag?'พบสัญญาณให้ตรวจสอบ ยังสรุปความแม่นไม่ได้':'ยังไม่พบสัญญาณชัดเจน'}`);
+  }else lines.push(`รอผลร่วมให้ครบ 10 งวดก่อนตรวจความผิดปกติ (${Number(d.n)}/10)`);
+  const tickets=v.numbers.map(x=>`<strong style="font:700 1rem monospace;padding:.35rem .55rem;border:1px solid currentColor;border-radius:6px">${x}</strong>`).join('');
+  const summary=`<p>ตรงรางวัลที่ 1 จาก ${Number(c.draws)} งวดร่วม · V3 ${Number(c.v3)} ครั้ง · V2 ${Number(c.v2)} ครั้ง · สุ่ม ${Number(c.random)} ครั้ง</p>`;
+  return _mkFormulaCard('LLM GOD V3 · รางวัลที่ 1','LLM GOD V3 · รางวัลที่ 1',lines,[],
+    `<div style="display:flex;gap:.5rem;flex-wrap:wrap;color:var(--teal,#2dd4bf)">${tickets}</div>${summary}`,'ทดลอง');
+}
+
 function _llmGodCards(response){
   const row=nums=>`<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">${nums.map(n=>`<span style="font-family:'IBM Plex Mono',monospace;font-size:.92rem;background:rgba(167,139,250,.10);border:1px solid #a78bfa66;color:var(--text);padding:3px 9px;border-radius:6px;font-weight:700">${n}</span>`).join('')}</div>`;
   const live=(response.arm_state_now||{})[response.arm];
@@ -1003,22 +1301,25 @@ function _llmGodCards(response){
   const observed=n?Number(state.sum_r)/n:null;
   const reward=response.reward&&Number.isFinite(Number(response.reward.r))?response.reward:null;
   const rewardLine=reward
-    ?`ผลของงวดนี้: ตรงรางวัลที่ 1 สูงสุด ${reward.r} หลัก${Number.isFinite(Number(reward.r_pool))?` · เทียบกับ pool 1-5 (168 เลข) ตรงสูงสุด ${reward.r_pool} หลัก`:''}${reward.payout?' · ถูกเงินรางวัล':' · ไม่ถูกรางวัล'}`
+    ?`ผลของงวดนี้: ตรงรางวัลที่ 1 สูงสุด ${reward.r} หลัก${reward.r_pool!=null&&Number.isFinite(Number(reward.r_pool))?` · เทียบกับ pool 1-5 (168 เลข) ตรงสูงสุด ${reward.r_pool} หลัก`:''}${reward.payout?' · ถูกรางวัลที่ 1':' · ไม่ถูกรางวัลที่ 1'}`
     :'ผลของงวดนี้: ยังไม่ออกผล — ระบบให้คะแนนเองเมื่อผลเข้ามาในแคช (ไม่มีการเดาผล)';
   const chance=_llmGodChance(response.numbers,response.pool_mean_size);
   const chanceLine=chance
-    ?`โอกาสต่องวดของชุดนี้ ${chance.pct.toFixed(4)}% — ${chance.k} ใบ distinct เทียบ pool ${chance.poolSize.toLocaleString('en-US',{maximumFractionDigits:2})} เลข · เฉลี่ยถูก 1 ครั้งต่อ ${chance.perHit.toLocaleString('en-US',{maximumFractionDigits:0})} งวด`
+    ?`รางวัลรวม Pool 1–5 · โอกาสต่องวดของชุดนี้ ${chance.pct.toFixed(4)}% — ${chance.k} ใบ distinct เทียบ pool ${chance.poolSize.toLocaleString('en-US',{maximumFractionDigits:2})} เลข · เฉลี่ยถูก 1 ครั้งต่อ ${chance.perHit.toLocaleString('en-US',{maximumFractionDigits:0})} งวด`
     :'โอกาสต่องวดคำนวณไม่ได้ (ไม่มีเลขครบห้าใบในคำตอบนี้)';
   const stages=(response.stages||[]).map(s=>`${s.stage}:${s.status}${Number.isFinite(s.latency_ms)?` ${(s.latency_ms/1000).toFixed(1)}s`:''}`).join(' · ');
   return _mkFormulaCard(
-    'LLM GOD · 5 ชุด Pool 1-5','LLM GOD · 5 ชุด Pool 1-5',
-    [`arm ที่ถูกเลือก: ${response.arm} · เล่นมาแล้ว ${n} งวด · reward = จำนวนหลักที่ตรงของชุดที่ใกล้รางวัลที่ 1 ที่สุด (0–6)`,
+    'LLM GOD V2 · 5 ชุด Pool 1-5','LLM GOD · 5 ชุด Pool 1-5',
+    [`V2 · รางวัลที่ 1 ตรง 6 หลัก · เลขไม่ซ้ำ 5 ชุดมีโอกาส 0.0005% ต่องวด (1 ใน 200,000)`,
+     `ผล V2 ที่ตรวจแล้ว ${Number(response.exact_first?.hits||0)} ครั้งจาก ${Number(response.exact_first?.resolved||0)} งวด · ค่าสุ่มคาดหมาย ${Number(response.exact_first?.expected||0).toFixed(6)} ครั้ง`,
+     `คะแนนประกอบ · ค่าสุ่มเฉลี่ยสำหรับเลขชุดนี้ ${response.set_mean==null?'—':Number(response.set_mean).toFixed(4)} หลัก`,
+     `arm ที่ถูกเลือก: ${response.arm} · เล่นมาแล้ว ${n} งวด · คะแนนดิบ = จำนวนหลักที่ตรงของชุดที่ใกล้รางวัลที่ 1 ที่สุด (0–6)`,
      `4 ขั้นตอน: ${stages||'—'} · รวม ${response.usage_total_tokens?Number(response.usage_total_tokens).toLocaleString('en-US'):'—'} tokens`,
      `ประวัติที่ป้อนให้โมเดล ${response.pool_draws||0} งวด (pool 1-5 ครบ) จาก ${response.history_draws||0} งวด · ${response.model||'—'} · อุณหภูมิ 0`,
      chanceLine,
      `ความคาดหวังที่ต้องบอกตรง ๆ: ${Number(response.expected_hits??LLMGOD_EXPECTED_HITS).toFixed(4)} ครั้ง ใน ${Number(response.corpus_draws??LLMGOD_USABLE_DRAWS).toLocaleString('en-US')} งวดที่มี pool ครบ (จากข้อมูลจริงที่ระบบโหลด) — ประมาณ 1 ครั้งต่อ 50 ปี`,
      rewardLine,
-     `ค่าเฉลี่ยของ arm นี้ ${observed==null?'—':observed.toFixed(3)} เทียบกับค่าสุ่ม ${Number(response.chance?.mean||0).toFixed(3)} · ตัวเลข pool 1-5 ของชุดนี้เป็นเพียงตัวอ่านประกอบ ไม่ใช่คะแนนที่ bandit ใช้`,
+     `คะแนนเฉลี่ยหลังปรับค่าสุ่มของ arm นี้ ${observed==null?'—':observed.toFixed(3)} เทียบกับค่าสุ่ม ${Number(response.chance?.mean||0).toFixed(3)} · ตัวเลข pool 1-5 ของชุดนี้เป็นเพียงตัวอ่านประกอบ ไม่ใช่คะแนนที่ bandit ใช้`,
      'ยังไม่มีหลักฐานว่าสูตรนี้ดีกว่าการสุ่ม และพิสูจน์ไม่ได้ในชั่วอายุคน: บัตร 6 หลักทุกใบมีโอกาสเท่ากันในทุกชั้นรางวัล สิ่งที่ได้คือ 5 ใบที่เอาไปซื้อได้จริง ไม่ใช่โอกาสที่ดีกว่า',
      'ทุกใบมี EV เท่ากัน (ประมาณ −40% ต่อใบ) — สูตรไม่เปลี่ยน EV',
      'บันทึกผลครั้งแรกแล้วไม่คำนวณซ้ำ (ไม่มีปุ่มสุ่มใหม่) · หนึ่ง pipeline ต่องวด'],
@@ -1479,37 +1780,122 @@ async function _runAllFormulas({userInitiated=false}={}){
   }catch(e){
     rllHtml+=_formulaEmptyStateHtml('คำนวณ RLL ไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองใหม่');
   }
-  // LLM GOD: four stages per draw, computed ahead of the page. A read that finds no record yet answers
-  // `pending` (or `running`) instead of blocking for 36-104 seconds, so every state has its own message
-  // and none of them may be rendered as an empty card.
+  // LLM GOD: one visible V10 forecast per draw, computed ahead of the page. Older v4-v9 calls and the
+  // formula endpoint stay as background writers only, so they are awaited even when earlier steps fail and
+  // are never rendered as old cards here. Pending, running, unavailable and validation errors each get their
+  // own message instead of an empty card, and every await is followed by a stale-request guard.
   let llmGodCards=0;
   let llmGodHtml='';
+  window.llmGodTicketSet=null;
+  const v6Request=api(`llm-god/v6?date=${encodeURIComponent(predDateStr)}`,
+    {suppressNetworkToast:true,suppressSpinnerAnnouncement:true}).catch(()=>null);
+  const v8Request=api(`llm-god/v8?date=${encodeURIComponent(predDateStr)}`,
+    {suppressNetworkToast:true,suppressSpinnerAnnouncement:true}).catch(()=>null);
+  const v9Request=api(`llm-god/v9?date=${encodeURIComponent(predDateStr)}`,
+    {suppressNetworkToast:true,suppressSpinnerAnnouncement:true}).catch(()=>null);
+  const v7Request=api(`llm-god/v7?date=${encodeURIComponent(predDateStr)}`,
+    {suppressNetworkToast:true,suppressSpinnerAnnouncement:true}).catch(()=>null);
+  const v5Request=api(`llm-god/v5?date=${encodeURIComponent(predDateStr)}`,
+    {suppressNetworkToast:true,suppressSpinnerAnnouncement:true}).catch(()=>null);
+  const v4Request=api(`llm-god/v4?date=${encodeURIComponent(predDateStr)}`,
+    {suppressNetworkToast:true,suppressSpinnerAnnouncement:true}).catch(()=>null);
+  let sourceState='';
   try{
-    const response=await api(`llm-god/formula?date=${encodeURIComponent(predDateStr)}`,{suppressNetworkToast:true,suppressSpinnerAnnouncement:true});
+    let response=await api(`llm-god/formula?date=${encodeURIComponent(predDateStr)}`,{suppressNetworkToast:true,suppressSpinnerAnnouncement:true});
     if(calculationId!==window._formulaCalculationRequestId)return false;
-    const targetMatches=_formulaResponseTargetMatches(response,predDateStr);
+    let targetMatches=_formulaResponseTargetMatches(response,predDateStr);
+    if(userInitiated&&response?.status==='unavailable'&&targetMatches&&calculationId===window._formulaCalculationRequestId){
+      response=await api(`llm-god/retry?date=${encodeURIComponent(predDateStr)}`,{method:'POST',headers:{'X-LLM-Retry':'1'}});
+      if(calculationId!==window._formulaCalculationRequestId)return false;
+      targetMatches=_formulaResponseTargetMatches(response,predDateStr);
+    }
     const numbersOk=Array.isArray(response?.numbers)&&response.numbers.length===5&&response.numbers.every(n=>/^[0-9]{6}$/.test(String(n)));
     const stage=String(response?.status||'');
     if(stage==='pending'||stage==='running'){
-      llmGodHtml=_formulaEmptyStateHtml(stage==='running'
-        ?'LLM GOD กำลังคำนวณ 4 ขั้นตอนอยู่เบื้องหลัง — หน้านี้ไม่ต้องรอ กดอีกครั้งอีกสักครู่ผลจะขึ้นเอง'
-        :'LLM GOD เริ่มคำนวณ 4 ขั้นตอนเบื้องหลังแล้ว (36-104 วินาที) — ยังไม่มีผลของงวดนี้');
+      sourceState=stage;
+    }else if(stage==='unavailable'&&response?.reason){
+      sourceState='unavailable';
     }else if(!response?.ok||stage==='unavailable'||!numbersOk||!targetMatches){
-      const detail=String(response?.detail||'');
-      const thaiDetail=/[฀-๿]/.test(detail)?detail:'';
-      const message=stage==='unavailable'
-        ?`งวดนี้ pipeline หยุดกลางทาง (${String(response?.reason||'unknown')}) — ไม่มีการเติมเลขสำรอง บันทึกไว้แล้วว่าไปถึงขั้นไหน`
-        :response?.ok&&!targetMatches?'ผล LLM GOD ไม่ตรงกับงวดที่เลือก กรุณาคำนวณงวดนี้ใหม่'
-        :thaiDetail||'เชื่อมต่อ endpoint LLM GOD ไม่ได้ — ถ้าเพิ่งอัปเดตโค้ด ให้รีสตาร์ทเซิร์ฟเวอร์แล้วลองใหม่';
-      llmGodHtml=_formulaEmptyStateHtml(message);
-    }else{
-      const card=_llmGodCards(response);
-      if(card){llmGodHtml+=card;llmGodCards++;}
+      sourceState='unavailable';
     }
   }catch(e){
-    llmGodHtml+=_formulaEmptyStateHtml('คำนวณ LLM GOD ไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองใหม่');
   }
 
+  const [v4Result,v5Result,v6Result,v7Result,v8Result,v9Result]=await Promise.all([v4Request,v5Request,v6Request,v7Request,v8Request,v9Request]);
+  if(calculationId!==window._formulaCalculationRequestId)return false;
+
+  let v10Result=null;
+  try{
+    v10Result=await api(`llm-god/v10?date=${encodeURIComponent(predDateStr)}`,{suppressNetworkToast:true,suppressSpinnerAnnouncement:true});
+  }catch(e){
+    v10Result=null;
+  }
+  if(calculationId!==window._formulaCalculationRequestId)return false;
+
+  const v10Stage=String(v10Result?.status||'');
+  const v10Numbers=Array.isArray(v10Result?.numbers)?v10Result.numbers:[];
+  const v10NumbersOk=v10Numbers.length===5
+    &&new Set(v10Numbers).size===5
+    &&v10Numbers.every(n=>typeof n==='string'&&/^[0-9]{6}$/.test(n));
+  const v10Matches=v10Result?.ok===true
+    &&v10Stage==='ok'
+    &&v10Result?.protocol==='llm-god-v10'
+    &&v10Result?.target_date===predDateStr
+    &&v10NumbersOk;
+
+  const backgroundFailed=[v4Result,v5Result,v6Result,v7Result,v8Result,v9Result]
+    .some(result=>!result||result.ok===false);
+  if(v10Stage==='pending'||v10Stage==='running'){
+    llmGodHtml=_formulaEmptyStateHtml(sourceState==='unavailable'||backgroundFailed
+      ?'LLM GOD V10 ยังคำนวณไม่เสร็จและมีขั้นตอนก่อนหน้าล้มเหลว — กรุณากด คำนวณทุกสูตร'
+      :v10Stage==='running'
+        ?'LLM GOD V10 กำลังคำนวณอยู่เบื้องหลัง — หน้านี้ไม่ต้องรอ กดอีกครั้งอีกสักครู่ผลจะขึ้นเอง'
+        :'LLM GOD V10 เริ่มคำนวณเบื้องหลังแล้ว — ยังไม่มีผลของงวดนี้');
+  }else if(v10Stage==='unavailable'||v10Result?.ok===false||!v10Result){
+    const stopped=v10Stage==='unavailable'&&Boolean(v10Result?.reason);
+    llmGodHtml=_formulaEmptyStateHtml(stopped
+      ?'LLM GOD V10 หยุดกลางทางสำหรับงวดนี้ — ไม่มีการเติมเลขสำรอง — กรุณากด คำนวณทุกสูตร'
+      :'LLM GOD V10 ยังไม่พร้อมสำหรับงวดนี้ — ตรวจสอบการเชื่อมต่อแล้วลองใหม่');
+  }else if(!v10Matches){
+    llmGodHtml=_formulaEmptyStateHtml('ผล LLM GOD V10 ไม่ตรงกับงวดหรือรูปแบบข้อมูลไม่ถูกต้อง กรุณาลองใหม่');
+  }else{
+    window.llmGodTicketSet={date:predDateStr,numbers:v10Numbers.slice()};
+    const numeric=value=>typeof value==='number'&&Number.isFinite(value);
+    const metric=value=>numeric(value)?String(value):'-';
+    const comp=v10Result.comparison||{};
+    const result=v10Result.result;
+    const actualOk=Boolean(result)&&typeof result.actual==='string'&&/^[0-9]{6}$/.test(result.actual);
+    const hitOk=Boolean(result)&&typeof result.hit==='boolean';
+    const rankOk=Boolean(result)&&numeric(result.rank);
+    const sourcesOk=numeric(v10Result.sources);
+    const trainingOk=numeric(v10Result.training);
+    const lines=[
+      `แหล่งที่มา: ${sourcesOk?v10Result.sources:'-'}`,
+      `การฝึก: ${trainingOk?v10Result.training:'-'}`,
+      `ผลจริง: ${actualOk?result.actual:'-'}${actualOk&&hitOk?' · '+(result.hit?'ตรง':'ไม่ตรง'):''}${rankOk?' · อันดับ '+result.rank:''}`,
+      `งวดที่ทดสอบ: ${metric(comp.draws)} · ครั้งที่ถูก: ${metric(comp.hits)} · ครั้งที่กลุ่มควบคุมถูก: ${metric(comp.control_hits)}`,
+      `mrr: ${metric(comp.mrr)} · log_loss: ${metric(comp.log_loss)}`
+    ];
+    const omegaData=v10Result&&v10Result.omega&&typeof v10Result.omega==='object'?v10Result.omega:{};
+    const omegaSection=name=>omegaData[name]&&typeof omegaData[name]==='object'?omegaData[name]:{};
+    const omegaText=value=>numeric(value)?String(value):'ไม่มีข้อมูล';
+    const omegaCouncil=omegaSection('council'), omegaLab=omegaSection('lab'), omegaDream=omegaSection('dream');
+    const omegaSummary=v10Result&&v10Result.comparison&&v10Result.comparison.summary&&typeof v10Result.comparison.summary==='object'?v10Result.comparison.summary:{};
+    const omegaDone=omegaCouncil.completed===true?'ครบ':omegaCouncil.completed===false?'ยังไม่ครบ':'ไม่มีข้อมูล';
+    lines.push(
+      `OMEGA (จำลอง/ทดลองเท่านั้น ไม่ใช่ผลจริง ไม่กระทบตัวเลขจริง)`,
+      `บทบาท ${omegaText(omegaCouncil.roles)}/20 · รอบ ${omegaText(omegaCouncil.rounds)}/10 · calls ${omegaText(omegaCouncil.calls)} · tokens ${omegaText(omegaCouncil.tokens)} · สถานะ ${omegaDone}`,
+      `สมมติฐานทดสอบ ${omegaText(omegaLab.tested)}/100000 · รับ ${omegaText(omegaLab.accepted)} · worlds ${omegaText(omegaDream.worlds)}/100000000 · negative controls ${omegaText(omegaLab.negative_controls)}`,
+      `ผลจริงเทียบเมื่อถอดส่วน LLM ออก · paired_gain ${omegaText(omegaSummary.paired_gain)} · brier ${omegaText(omegaSummary.brier)} · ece ${omegaText(omegaSummary.ece)} · งวด ${omegaText(omegaSummary.draws)}`
+    );
+    if(numeric(omegaDream.uniform_gain)) lines.push(`ผลจำลองสุ่มเท่าเทียม · log gain (${omegaDream.uniform_gain})`);
+    const summary=`รวม ${sourcesOk?v10Result.sources:'-'} โมเดล · เรียนรู้จาก ${trainingOk?v10Result.training:'-'} งวด · โอกาสเมื่อสุ่มเท่าเทียม 0.0005%`;
+    const card=_mkFormulaCard('LLM GOD V10 · รางวัลที่ 1','LLM GOD V10',lines,v10Numbers,summary,'ทดลอง');
+    if(card){llmGodHtml=card;llmGodCards=1;}
+    else llmGodHtml=_formulaEmptyStateHtml('ไม่มีผล LLM GOD V10 สำหรับงวดนี้ · ระบบไม่สร้างคำทำนายย้อนหลัง');
+  }
+
+  llmGodHtml=`<div class="formula-llm-god-current"><a href="/static/live.html?date=${encodeURIComponent(predDateStr)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:#061a22;border:1px solid #155e75;color:#67e8f9;font-size:11px;font-weight:500;line-height:1;text-decoration:none;box-shadow:none;white-space:nowrap;vertical-align:middle;margin:0 6px 6px 0;"><span aria-hidden="true" style="width:6px;height:6px;border-radius:50%;background:#22d3ee;box-shadow:0 0 6px #22d3ee;display:inline-block;flex:0 0 auto;"></span>DeepSeek Live</a>${llmGodHtml||_formulaEmptyStateHtml('ไม่มีผล LLM GOD V10 สำหรับงวดนี้ · ตรวจวันและการเชื่อมต่อเซิร์ฟเวอร์')}</div>`;
 
   // กระจายการ์ดเข้า container ตามกลุ่ม
   const grouped=_groupFormulaCards(cards.concat(thepCards,misterCCards));

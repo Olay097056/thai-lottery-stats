@@ -98,7 +98,7 @@ function bpMergeTicketCandidates(sources){
   const map=new Map();
   (sources||[]).forEach(s=>{
     const num=String(s&&s.num||'').trim();
-    if(num.length!==6)return;
+    if(!/^[0-9]{6}$/.test(num))return;
     const c=map.get(num)||{num,sources:[],groups:[],trust:null};
     const label=s.label||s.kind||'?';
     if(!c.sources.includes(label))c.sources.push(label);
@@ -118,6 +118,16 @@ function bpAllocateTickets(cands,ticketCount,risk){
   const spread=(cap)=>{
     const chosen=[],used=new Set();
     for(const c of cands){ const end=c.num.slice(-2); if(used.has(end))continue; used.add(end); chosen.push({...c,qty:1}); if(chosen.length>=cap)break; }
+    // Preserve ending diversity first, then use other distinct tickets before repeats.
+    if(risk==='safe'&&chosen.length<cap){
+      const taken=new Set(chosen.map(c=>c.num));
+      for(const c of cands){
+        if(taken.has(c.num))continue;
+        taken.add(c.num);
+        chosen.push({...c,qty:1});
+        if(chosen.length>=cap)break;
+      }
+    }
     let i=0,remaining=ticketCount-chosen.length;
     while(remaining>0&&chosen.length){ chosen[i%chosen.length].qty++; i++; remaining--; }
     return chosen;
@@ -817,6 +827,13 @@ window.loadBuyPlan=loadBuyPlan;
 // Regenerate a fresh plan from cached sources + current prefs/config, then paint. Callers that can
 // replace a manually edited draft must confirm first. No refetch. Row-level edits below mutate
 // LotteryUiState.buyplan.workingPlan and call bpPaint() only.
+function bpGodSources(draw,forecast){
+  if(!forecast||forecast.date!==draw||!Array.isArray(forecast.numbers))return [];
+  const nums=forecast.numbers;
+  if(nums.length!==5||new Set(nums).size!==5||!nums.every(n=>typeof n==='string'&&/^[0-9]{6}$/.test(n)))return [];
+  return nums.map(num=>({num,label:'LLM GOD V10',kind:'group',group:'LLMGOD',trust:'ทดลอง'}));
+}
+
 function bpRender(){
   const root=document.getElementById('bp-plan-root');
   if(!root||!LotteryServerData.buyplan.sources)return;
@@ -826,7 +843,8 @@ function bpRender(){
   let plan;
   if(prefs.mode==='ticket'){
     const prioritizeSource=LotteryUiState.buyplan.mixIntent?'Mix':undefined;
-    plan=bpBuildPlan({mode:'ticket',budget:prefs.budget,risk:prefs.risk,config:cfg,ticketSources:LotteryServerData.buyplan.sources.ticketSources,prioritizeSource});
+    plan=bpBuildPlan({mode:'ticket',budget:prefs.budget,risk:prefs.risk,config:cfg,ticketSources:[...(LotteryServerData.buyplan.sources.ticketSources||[]),
+      ...bpGodSources(dateEl?.value||nextDrawInfo().iso,window.llmGodTicketSet)],prioritizeSource});
   }else{
     plan=bpBuildPlan({mode:'perNumber',budget:prefs.budget,risk:prefs.risk,config:cfg,scoreRows:LotteryServerData.buyplan.sources.scoreRows,recoNums:LotteryServerData.buyplan.sources.recoNums});
   }

@@ -433,6 +433,13 @@ select:focus-visible,input:focus-visible,button:focus-visible,.ftab-btn:focus-vi
 .ftab-info.hidden{display:none!important}
 .formula-results-panel{display:none;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
 .formula-results-panel.active{display:grid}
+.formula-results-panel .formula-llm-god-current{grid-column:1/-1;width:100%;min-width:0;overflow-wrap:anywhere}
+.formula-results-panel .formula-llm-god-current>*{width:100%;min-width:0;overflow-wrap:anywhere}
+.formula-results-panel .formula-llm-god-previous{grid-column:1/-1;min-width:0;overflow-wrap:anywhere;border:1px solid #374151;border-radius:10px;background:#111827;color:#f3f4f6}
+.formula-results-panel .formula-llm-god-previous>summary{cursor:pointer;padding:10px 12px;border-bottom:1px dashed #4b5563;color:#f3f4f6;font-weight:600;overflow-wrap:anywhere}
+.formula-results-panel .formula-llm-god-previous>summary:focus-visible{outline:2px solid #93c5fd;outline-offset:-2px;border-radius:6px}
+.formula-results-panel .formula-llm-god-previous-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:12px;padding:12px;min-width:0}
+.formula-results-panel .formula-llm-god-previous-grid>*{min-width:0;overflow-wrap:anywhere}
 #formula-results-BT.active,#formula-results-FB.active{display:block}
 #formula-results-FB{grid-column:1/-1;width:100%;max-width:100%;min-width:0;overflow-x:hidden}
 #formula-results-FB>div{max-width:100%;box-sizing:border-box}

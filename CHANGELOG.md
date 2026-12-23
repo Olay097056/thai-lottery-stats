@@ -2,6 +2,35 @@
 
 ประวัติ implementation แบบละเอียด อ้างอิงเมื่อไม่แน่ใจว่า decision เก่าตัดสินใจทำไม สำหรับสถานะปัจจุบันดู [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)
 
+## 2026-12-22 — LLM GOD V10 `spread-v1` (5 ชุดกระจายทุกตำแหน่ง) + DeepSeek Live: Live Feed ธีมมืด
+
+- **ทำไม**: `v5.search` คัด top-5 ตาม product score ของ `probs` รายตำแหน่ง (แต่ละตำแหน่งอิสระกัน) →
+  อันดับ 2–5 คือใบที่สลับ digit เดียวในตำแหน่งที่ "ถูกที่สุด" → งวด 2027-01-01 ได้ 493165, 293165,
+  793165, 490165, 492165 (ท้าย `165` เหมือนกันหมด เพราะหลัก 4–6 เป็นตำแหน่งที่ probs เข้มที่สุด)
+  ไม่ใช่บั๊กแซมเปลอร์ — เป็นเลขคณิตของ argmax บน factorized score
+- **กฎ `spread-v1`** (`llm_god_v10.SELECTION`, `spread(probs, seed)`): ไล่ทุกใบตามอันดับ product score
+  แบบเดียวกับ `v5.search` (tie-break `PCG64(seed).permutation(1e6)`) รับใบตั๋วเฉพาะเมื่อไม่มี digit ซ้ำ
+  กับใบที่รับแล้วในตำแหน่งเดียวกัน → 5 ใบ pairwise Hamming 6; `control` ใช้กฎเดียวกันบน uniform
+  · frozen JSON เก็บ `selection`/`control_selection`; แถวเก่าที่ไม่มีฟิลด์ replay แบบ `argmax-v1` ได้
+  · `hit` = membership (`actual in numbers`) ทั้งใน `settle()` และ `omega_memory.audit()` (เดิม
+  `rank <= 5` คนละนิยามกับชุดที่ซื้อ); `rank` ยังเป็นอันดับจาก `v5.search`
+- **migration**: `reselect_pending(db)` + `scripts/reselect_god_v10.py` — แถว 2027-01-01 ที่ยังไม่ปิด
+  เปลี่ยนเป็น 493165, 750859, 232494, 614080, 141916 (ทุกคอลัมน์มี 5 digit ไม่ซ้ำ), เก็บ
+  `prior_numbers`/`prior_control`/`reselected_at` ไว้ตรวจย้อนหลัง — ผลรวม product score ของ 5 ใบ
+  = 44% ของ top-5 argmax: กฎนี้ซื้อ coverage/uncorrelated ไม่ใช่ EV; โอกาสรางวัลที่ 1 ยัง 1/1,000,000 ต่อใบ
+  (ดู `docs/llm-god-v10.md`)
+- **DeepSeek Live — Live Feed**: แทน `.db-intro` + `#debate-body` ลอยด้วย `<section id="live-feed">`
+  เดียว · `debate.js` เขียน DOM ใหม่ทั้งหมด (ไม่ inject `<style>`/`STYLE` อีกแล้ว — นั่นคือต้นเหตุการ์ด
+  DEBATE LOG สีขาวกลางธีมมืด), ใช้ token ธีมของ `live.css`, 10 ปุ่มรอบ (คลิกแล้วอัปเดตป้ายเฟส/tally/
+  การ์ด 20 บทบาท), 4 สถานะ สนับสนุน/คัดค้าน/งดออกเสียง/รอเสียง, empty state, คงรอบที่เลือกข้าม poll
+  2 วินาที · `debate.css` เขียนใหม่-scope `#live-feed`, responsive 4/2/1 คอลัมน์ (≤860/≤520px),
+  ปุ่มรอบ 10/5 คอลัมน์ (≤760px), tap ≥44px, `focus-visible`, `prefers-reduced-motion`
+- **tests**: `scripts/test_llm_god_v10.py` (10 tests: spread/ties/replay/legacy/migration/audit) ·
+  `scripts/test_live_feed_ui.js` (138 checks = 100 static + 38 vm/fake-DOM) — เขียวทั้งคู่;
+  `test_live_debate.py`, `test_llm_god_v8.py`, `test_omega_run.py`, `test_llm_god_frontend_contract.js`
+  (65), `test_frontend_architecture.js` ผ่าน · `test_cache_bust_sync.js` ยังแดงจากไฟล์ static ที่ค้าง
+  modified มาก่อนหน้า (ไม่เกี่ยวกับงานนี้)
+
 ## 2026-11-16 (ต่อ) — แก้ตัวเลข expected hits ที่พิมพ์มือ: 0.388/462 → คำนวณจริง 0.3796/452
 
 - **บั๊ก**: การ์ด PRD ADR README และ commit message พิมพ์ว่า "คาดหวังถูก **0.388 ครั้ง ใน 462 งวด**"

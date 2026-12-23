@@ -133,7 +133,7 @@ def _stub_model(prompt, *, stage='select', max_tokens=None):
     payload = {
         'analyse': {'observation': 'o', 'measurement': 'm',
                     'chance_verdict': 'chance-level', 'strategy': 's'},
-        'propose': {'candidates': [f'{200000 + i:06d}' for i in range(30)]},
+        'propose': {'candidates': ['111111', '222222', '333333', '444444', '555555'] + [f'{200000 + i:06d}' for i in range(30)]},
         'critique': {'scored': [{'number': '200000', 'score': 1, 'why': 'w'}],
                      'rejected': [], 'note': 'n'},
         'select': {'numbers': ['111111', '222222', '333333', '444444', '555555'],

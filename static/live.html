@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DeepSeek Live — ห้องควบคุม</title>
+  <link rel="stylesheet" href="live.css">
+  <link rel="stylesheet" href="debate.css">
+<script src="debate.js" defer></script>
+<script src="live.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#current">ข้ามไปยังสถานะปัจจุบัน</a>
+
+  <div class="ambient" aria-hidden="true"></div>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-orb" aria-hidden="true"><span></span></div>
+        <div class="brand-text">
+          <p class="eyebrow">LLM GOD V10 · CONTROL ROOM</p>
+          <h1>DeepSeek <span>Live</span></h1>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="connection-wrap">
+          <span class="control-label">การเชื่อมต่อ</span>
+          <span id="connection" class="badge" role="status" aria-live="polite">—</span>
+        </div>
+        <label class="date-control" for="date">
+          <span class="control-label">งวดวันที่</span>
+          <input id="date" type="date" aria-label="เลือกวันที่">
+        </label>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="hero panel" aria-labelledby="current">
+        <div class="hero-top">
+          <span class="eyebrow">ห้องควบคุมรอบปัจจุบัน</span>
+          <span class="latest-wrap">
+            <span class="control-label">อัปเดตล่าสุด</span>
+            <span id="latest" class="chip">—</span>
+          </span>
+        </div>
+
+        <div class="hero-meta">
+          <span class="meta-item"><span class="control-label">โมเดล</span> <strong id="model">—</strong></span>
+          <span class="dot" aria-hidden="true"></span>
+          <span class="meta-item"><span class="control-label">สถานะ</span> <strong id="status">—</strong></span>
+        </div>
+
+        <h2 id="current">ยังไม่มีข้อมูล</h2>
+        <p id="description">เลือกวันที่เพื่อดูความคืบหน้าของรอบการทำงาน</p>
+      </section>
+
+      <section class="panel stages-panel" aria-labelledby="stages-title">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">PIPELINE</span>
+            <h2 id="stages-title">ขั้นตอนการทำงาน</h2>
+          </div>
+          <span class="section-hint">analyse · propose · critique · select</span>
+        </div>
+        <div id="stages" class="stage-grid" aria-live="polite"></div>
+      </section>
+
+      <section id="live-feed" class="panel live-feed-panel" aria-labelledby="live-feed-title">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">LIVE FEED</span>
+            <h2 id="live-feed-title">AI Council · AI Debate</h2>
+          </div>
+          <span class="section-hint">อัปเดตอัตโนมัติทุก 2 วินาที · 20 บทบาท · 10 รอบ</span>
+        </div>
+        <div class="live-feed-intro">
+          <p>4 ขั้นตอนด้านบนใช้ทำนายรายงวด ส่วนการอภิปราย 20 บทบาท 10 รอบเริ่มเมื่อสั่งวิจัย OMEGA แบบออนไลน์เท่านั้น</p>
+          <p>ผลโหวตนี้ประเมินว่าโมเดลทำได้ดีกว่าการสุ่มหรือไม่ ใช้ข้อมูลจำลองและโมเดลเดียวกันทุกบทบาท ไม่มีผลต่อเลขทำนาย</p>
+        </div>
+        <div id="debate-body"></div>
+      </section>
+      <div class="split">
+        <section class="panel events-panel" aria-labelledby="events-title">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">TIMELINE</span>
+              <h2 id="events-title">เหตุการณ์</h2>
+            </div>
+          </div>
+          <div id="events" class="event-list" aria-live="polite"></div>
+        </section>
+
+        <section id="omega" class="panel omega-panel" aria-labelledby="omega-title">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">OMEGA</span>
+              <h2 id="omega-title">ผลวิจัย OMEGA</h2>
+            </div>
+          </div>
+
+          <div class="omega-group">
+            <h3>Council</h3>
+            <dl class="metrics">
+              <div><dt>บทบาท</dt><dd data-omega="council.roles">—</dd></div>
+              <div><dt>รอบ</dt><dd data-omega="council.rounds">—</dd></div>
+              <div><dt>การเรียก</dt><dd data-omega="council.calls">—</dd></div>
+              <div><dt>โทเค็น</dt><dd data-omega="council.tokens">—</dd></div>
+              <div><dt>เสร็จสิ้น</dt><dd data-omega="council.completed">—</dd></div>
+            </dl>
+          </div>
+
+          <div class="omega-group">
+            <h3>Dream</h3>
+            <dl class="metrics">
+              <div><dt>สถานการณ์จำลอง</dt><dd data-omega="dream.worlds">—</dd></div>
+            </dl>
+          </div>
+
+          <div class="omega-group">
+            <h3>Lab</h3>
+            <dl class="metrics">
+              <div><dt>สมมติฐาน</dt><dd data-omega="lab.tested">—</dd></div>
+            </dl>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span>LIVE TELEMETRY</span>
+      <span aria-hidden="true">·</span>
+      <span>ข้อมูลจะอัปเดตอัตโนมัติ</span>
+    </footer>
+  </div>
+</body>
+</html>
