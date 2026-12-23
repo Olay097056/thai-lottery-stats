@@ -974,7 +974,7 @@ h1 { font-size: var(--text-xl); }
   display: grid;
   grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
   gap: var(--space-5);
-  align-items: start;
+  align-items: stretch;
   min-width: 0;
 }
 

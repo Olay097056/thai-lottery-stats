@@ -2,6 +2,15 @@
 
 ประวัติ implementation แบบละเอียด อ้างอิงเมื่อไม่แน่ใจว่า decision เก่าตัดสินใจทำไม สำหรับสถานะปัจจุบันดู [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)
 
+## 2026-12-23 — DeepSeek Live: ปรับความสูง TIMELINE กับ OMEGA
+
+- **Layout**: ให้ Grid ยืดสองการ์ดให้สูงเท่ากันบนเดสก์ท็อป ที่ 1024px ลงมายังคงเรียงแนวตั้งตามเนื้อหา
+- **Runtime regression**: เพิ่ม `node scripts/test_live_page_runtime.js` สำหรับ Chrome headless กับเซิร์ฟเวอร์พอร์ต 8509
+  · ใช้ข้อมูลจำลองที่ Chrome ตอบแทน Live API · ตรวจ 20 บทบาท 10 รอบ การเปลี่ยนยอดโหวต และการบันทึกธีม
+  · ไม่มี blur, backdrop effect หรือ animation ขณะทดสอบ · 0 DOM mutations ใน 5 วินาทีระหว่าง 2 poll ที่ข้อมูลเหมือนเดิม
+- **ผลวัด**: TIMELINE / OMEGA สูง 473.02 / 473.02px ที่ 1440px, 146.27 / 468.13px ที่ 768px
+  และ 146.27 / 468.13px ที่ 390px · scrollWidth เท่ากับ viewport ทั้งสามขนาด
+
 ## 2026-12-23 — DeepSeek Live: redesign เป็น Ledger theme (light-first + dark) โดย OpenDesign
 
 - **ที่มา**: หน้า `live.html` เดิมเป็น control room ธีมมืด cyan/violet (คนละชุดกับ Ledger ของแอป) และกระตุก —
