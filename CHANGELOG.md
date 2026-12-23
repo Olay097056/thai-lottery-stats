@@ -2,6 +2,26 @@
 
 ประวัติ implementation แบบละเอียด อ้างอิงเมื่อไม่แน่ใจว่า decision เก่าตัดสินใจทำไม สำหรับสถานะปัจจุบันดู [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)
 
+## 2026-12-23 — LLM GOD V10 Super Swarm: 10 ทีม 20 บทบาท
+
+- **โมดูลใหม่**: `swarm_roster.py` (10 ทีม × 20 บทบาท), `swarm_store.py` (DB แยก `astra_runtime/super_swarm.sqlite3`
+  8 ตาราง: `swarm_runs`, `swarm_team_events`, `swarm_hypotheses`, `swarm_tests`, `swarm_debate_votes`,
+  `swarm_predictions`, `swarm_baselines`, `swarm_results`; `SCHEMA_VERSION`/`PIPELINE_VERSION` = `super-swarm-v1`),
+  `swarm_stats.py`, `swarm_data.py`, `swarm_baseline.py`, `swarm_walkforward.py`, `swarm_controls.py`,
+  `swarm_hypotheses.py`, `swarm_debate.py`, `swarm_select.py` และ orchestrator `super_swarm.py`
+  (ตรวจข้อมูล + fingerprint → baseline 32 seeds → walk-forward + negative controls → สมมติฐาน `freq_position` →
+  AI Debate 10 รอบ × 20 บทบาท → selection gate → lock แบบ `INSERT OR IGNORE` → settle/summary)
+- **API**: เพิ่ม `GET /api/super-swarm/live?date=`, `GET /api/super-swarm/results`,
+  `POST /api/super-swarm/run` · ธง `SUPER_SWARM_ENABLED` ค่าเริ่มต้นปิด → `POST /run` คืน 403
+  `{"ok": false, "error": "super-swarm disabled"}` · `/api/llm-god/v10` เดิมไม่ทริกเกอร์/ไม่แตะ Super Swarm
+- **Live Feed**: section `#super-swarm` ใน `static/live.html` + `static/live.js`/`live.css`
+  (10 ทีม × 20 บทบาท, debate 10 รอบ, tests `T-*`, ชุดเลขที่ล็อกไว้, ผลหลังงวดเทียบชุดสุ่ม 32 seeds)
+- **tests**: `scripts/test_super_swarm_e2e.py` 8 tests (run → ตรวจ DB → run ซ้ำ → settle → API ผ่าน `TestClient`)
+  + ชุด `scripts/test_super_swarm_*.py` ทั้ง 10 ไฟล์ (รวม e2e) รวม 156 tests · `node scripts/test_super_swarm_ui.js`
+  196 checks · `node scripts/test_live_feed_ui.js` 245 checks — ผ่านทั้งหมด; ทุกชุดใช้ข้อมูลสังเคราะห์ +
+  temp sqlite + fake `call` ไม่มี network/LLM call — **ไม่มี holdout และไม่แตะ DB จริง**
+- **docs**: `docs/llm-god-v10-super-swarm.md`
+
 ## 2026-12-23 — DeepSeek Live: ปรับความสูง TIMELINE กับ OMEGA
 
 - **Layout**: ให้ Grid ยืดสองการ์ดให้สูงเท่ากันบนเดสก์ท็อป ที่ 1024px ลงมายังคงเรียงแนวตั้งตามเนื้อหา

@@ -63,6 +63,18 @@
   var THEME_KEY = 'lottery_theme';
   var RE_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+  var SW_API = '/api/super-swarm/live';
+  var SW_RESULTS_API = '/api/super-swarm/results';
+  var SW_STATUS = { ok: 'เสร็จ', skipped: 'ข้าม', failed: 'ล้มเหลว', not_run: 'ยังไม่เริ่ม', pending: 'รอ' };
+  var SW_SOURCE = { signal: 'สัญญาณผ่านเกณฑ์', random_control: 'ชุดสุ่มควบคุม' };
+  var SW_VOTE = {
+    support: { label: 'สนับสนุน', cls: 'vote-chip vote-chip--support' },
+    reject: { label: 'คัดค้าน', cls: 'vote-chip vote-chip--reject' },
+    abstain: { label: 'งดออกเสียง', cls: 'vote-chip vote-chip--abstain' }
+  };
+  var SW_EMPTY = 'ยังไม่มีข้อมูล Super Swarm';
+  var SW_ERROR = 'เชื่อมต่อ Super Swarm ไม่ได้';
+
   var STAGE = { analyse: 'วิเคราะห์', propose: 'เสนอ', critique: 'วิจารณ์', select: 'คัดเลือก' };
   var STAGE_TITLE = { analyse: 'วิเคราะห์สถิติ', propose: 'เสนอชุดเลข', critique: 'ตรวจจุดอ่อน', select: 'คัดเลือก 5 ชุด' };
   var STAGE_ACTION = {
@@ -86,6 +98,15 @@
     stages: $('stages'),
     events: $('events'),
     debateBody: $('debate-body'),
+    swPrior: $('sw-prior'),
+    swEmpty: $('ss-empty'),
+    swError: $('sw-error'),
+    swTeams: $('sw-teams'),
+    swDebate: $('sw-debate'),
+    swTests: $('sw-tests'),
+    swSelection: $('sw-selection'),
+    swResults: $('sw-results'),
+    swResultsBody: $('sw-results-body'),
     themeToggle: $('theme-toggle'),
     themeToggleLabel: $('theme-toggle-label')
   };
@@ -97,6 +118,11 @@
   var lastSig = null;
   var pollTimer = null;
   var debateView = null;
+  var swarmSig = null;
+  var swarmResultsSig = null;
+  var swSeq = 0;
+  var swController = null;
+  var swResultsSeq = 0;
 
   /* ---- formatters (wording reused from the production live script) -------- */
 
@@ -621,6 +647,237 @@
     debateView = { body: body, root: built.root, mode: 'data', st: built, council: metrics, sig: debateSig(data, metrics, selected) };
   }
 
+  /* ---- super swarm -------------------------------------------------------- */
+
+  function swNode(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+  function swStatus(status) {
+    return SW_STATUS[status] || (typeof status === 'string' ? status : '');
+  }
+  function swChip(cls, status) {
+    var chip = swNode('span', cls, swStatus(status) || '—');
+    chip.setAttribute('data-status', typeof status === 'string' ? status : '');
+    return chip;
+  }
+
+  function buildSwarmTeams(teams) {
+    var frag = document.createDocumentFragment();
+    teams.forEach(function (raw) {
+      var team = (raw && typeof raw === 'object') ? raw : {};
+      var teamId = team.team_id === null || team.team_id === undefined ? '' : String(team.team_id);
+      var card = swNode('article', 'ss-team');
+      card.dataset.swTeam = teamId;
+      card.setAttribute('data-status', typeof team.status === 'string' ? team.status : 'not_run');
+      var head = swNode('div', 'ss-team-head');
+      head.append(swNode('h3', 'ss-team-name', team.name_th || teamId || '—'));
+      head.append(swChip('ss-status', team.status));
+      card.append(head);
+      var roles = swNode('ul', 'ss-roles');
+      (Array.isArray(team.roles) ? team.roles : []).forEach(function (rawRole) {
+        var role = (rawRole && typeof rawRole === 'object') ? rawRole : {};
+        var roleId = role.role_id === null || role.role_id === undefined ? '' : String(role.role_id);
+        var item = swNode('li', 'ss-role');
+        item.setAttribute('data-sw-role', roleId);
+        var row = swNode('div', 'ss-role-head');
+        row.append(swNode('span', 'ss-role-name', role.label_th || roleId || '—'));
+        row.append(swChip('ss-role-status', role.status));
+        item.append(row);
+        if (role.summary) item.append(swNode('p', 'ss-role-summary', role.summary));
+        roles.append(item);
+      });
+      card.append(roles);
+      frag.append(card);
+    });
+    return frag;
+  }
+
+  function buildSwarmDebate(rounds) {
+    var frag = document.createDocumentFragment();
+    rounds.forEach(function (rawRound) {
+      var entry = (rawRound && typeof rawRound === 'object') ? rawRound : {};
+      var round = Number(entry.round);
+      var block = swNode('article', 'ss-round');
+      block.dataset.swRound = Number.isFinite(round) ? String(round) : '';
+      var votes = Array.isArray(entry.votes) ? entry.votes : [];
+      var head = swNode('div', 'ss-round-head');
+      head.append(swNode('span', 'ss-round-no', 'รอบ ' + (Number.isFinite(round) ? String(round) : '—')));
+      head.append(swNode('span', 'ss-round-count', votes.length + ' เสียง'));
+      block.append(head);
+      var list = swNode('ul', 'ss-votes');
+      votes.forEach(function (rawVote) {
+        var vote = (rawVote && typeof rawVote === 'object') ? rawVote : {};
+        var key = typeof vote.vote === 'string' ? vote.vote : '';
+        var meta = SW_VOTE[key] || { label: key || '—', cls: 'vote-chip vote-chip--waiting' };
+        var item = swNode('li', 'ss-vote');
+        item.setAttribute('data-sw-vote', key);
+        item.append(swNode('span', meta.cls, meta.label));
+        item.append(swNode('span', 'ss-vote-role', vote.role_id ? String(vote.role_id) : ''));
+        if (vote.reason) item.append(swNode('span', 'ss-vote-reason', vote.reason));
+        if (vote.evidence_code) item.append(swNode('span', 'ss-vote-code', vote.evidence_code));
+        list.append(item);
+      });
+      block.append(list);
+      frag.append(block);
+    });
+    return frag;
+  }
+
+  function buildSwarmTests(tests) {
+    var frag = document.createDocumentFragment();
+    tests.forEach(function (rawTest) {
+      var test = (rawTest && typeof rawTest === 'object') ? rawTest : {};
+      var tid = test.tid === null || test.tid === undefined ? '' : String(test.tid);
+      var status = typeof test.status === 'string' ? test.status : '';
+      var row = swNode('li', 'ss-test');
+      row.dataset.swTest = tid;
+      row.setAttribute('data-status', status);
+      row.append(swNode('span', 'ss-test-id', tid));
+      row.append(swNode('span', 'ss-test-kind', test.kind ? String(test.kind) : ''));
+      row.append(swChip('ss-test-status', status));
+      row.append(swNode('span', 'ss-test-summary', test.summary ? String(test.summary) : ''));
+      frag.append(row);
+    });
+    return frag;
+  }
+
+  function buildSwarmSelection(selection) {
+    var box = swNode('div', 'ss-selection-grid');
+    var head = swNode('div', 'ss-selection-head');
+    head.append(swNode('h3', 'ss-selection-title', 'ชุดเลขที่ล็อกไว้'));
+    head.append(swNode('span', 'ss-source', SW_SOURCE[selection.source] || (selection.source ? String(selection.source) : '')));
+    box.append(head);
+    var numbers = swNode('ol', 'ss-numbers');
+    (Array.isArray(selection.numbers) ? selection.numbers : []).forEach(function (value) {
+      var text = value === null || value === undefined ? '' : String(value);
+      var item = swNode('li', 'ss-number', text);
+      item.dataset.swNumber = text;
+      numbers.append(item);
+    });
+    box.append(numbers);
+    if (selection.rationale) box.append(swNode('p', 'ss-rationale', selection.rationale));
+    var meta = swNode('p', 'ss-selection-meta');
+    if (selection.locked_at) meta.append(swNode('span', 'ss-mono', 'ล็อกเมื่อ ' + String(selection.locked_at)));
+    if (selection.data_fingerprint) meta.append(swNode('span', 'ss-mono', 'fingerprint ' + String(selection.data_fingerprint).slice(0, 12)));
+    box.append(meta);
+    return box;
+  }
+
+  function showSwarmError() {
+    setText(refs.swError, SW_ERROR);
+    setHidden(refs.swError, false);
+    if (!swarmSig) setHidden(refs.swEmpty, true);
+  }
+
+  function renderSwarm(raw) {
+    var data = (raw && typeof raw === 'object') ? raw : null;
+    var teams = (data && data.ok && Array.isArray(data.teams)) ? data.teams : [];
+    setHidden(refs.swPrior, !(data && data.is_prior));
+
+    if (!teams.length) {
+      swarmSig = '';
+      setText(refs.swEmpty, SW_EMPTY);
+      setHidden(refs.swEmpty, false);
+      setHidden(refs.swError, true);
+      setHidden(refs.swTeams, true);
+      setHidden(refs.swDebate, true);
+      setHidden(refs.swTests, true);
+      setHidden(refs.swSelection, true);
+      return;
+    }
+
+    var debate = (data.debate && Array.isArray(data.debate.rounds)) ? data.debate.rounds : [];
+    var tests = Array.isArray(data.tests) ? data.tests : [];
+    var selection = (data.selection && typeof data.selection === 'object') ? data.selection : null;
+    var sig = JSON.stringify([data.target_date || '', teams, debate, tests, selection]);
+    if (swarmSig === sig) {
+      setHidden(refs.swError, true);
+      return; /* unchanged poll: zero DOM writes apart from clearing a prior error */
+    }
+    swarmSig = sig;
+
+    setHidden(refs.swEmpty, true);
+    setHidden(refs.swError, true);
+
+    if (refs.swTeams) {
+      refs.swTeams.replaceChildren(buildSwarmTeams(teams));
+      setHidden(refs.swTeams, false);
+    }
+    if (refs.swDebate) {
+      refs.swDebate.replaceChildren(buildSwarmDebate(debate));
+      setHidden(refs.swDebate, debate.length === 0);
+    }
+    if (refs.swTests) {
+      refs.swTests.replaceChildren(buildSwarmTests(tests));
+      setHidden(refs.swTests, tests.length === 0);
+    }
+    if (refs.swSelection) {
+      if (selection) {
+        refs.swSelection.replaceChildren(buildSwarmSelection(selection));
+        setHidden(refs.swSelection, false);
+      } else {
+        refs.swSelection.replaceChildren();
+        setHidden(refs.swSelection, true);
+      }
+    }
+  }
+
+  function swStat(value) {
+    var n = num(value);
+    if (!Number.isFinite(n)) return '—';
+    if (n !== 0 && Math.abs(n) < 0.001) return n.toExponential(2);
+    return n.toLocaleString('th-TH', { maximumFractionDigits: 4 });
+  }
+  function swPercent(value) {
+    var n = num(value);
+    return Number.isFinite(n) ? (n * 100).toLocaleString('th-TH', { maximumFractionDigits: 2 }) + '%' : '—';
+  }
+  function swInterval(ci) {
+    if (!Array.isArray(ci) || ci.length < 2) return '—';
+    var lo = num(ci[0]);
+    var hi = num(ci[1]);
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return '—';
+    return swPercent(lo) + ' – ' + swPercent(hi);
+  }
+  function swMetric(label, value, key) {
+    var cell = swNode('div', 'ss-metric');
+    cell.append(swNode('dt', '', label));
+    var dd = swNode('dd', 'ss-metric-value', value);
+    dd.setAttribute('data-sw-result', key);
+    cell.append(dd);
+    return cell;
+  }
+
+  function renderSwarmResults(raw) {
+    var data = (raw && typeof raw === 'object' && raw.ok) ? raw : null;
+    var sig = data ? JSON.stringify(data) : '';
+    if (swarmResultsSig === sig) return;
+    swarmResultsSig = sig;
+    var draws = data ? num(data.draws) : NaN;
+    if (!data || !Number.isFinite(draws) || draws <= 0) {
+      if (refs.swResultsBody) refs.swResultsBody.replaceChildren();
+      setHidden(refs.swResults, true);
+      return;
+    }
+    if (!refs.swResultsBody || !refs.swResults) return;
+    var control = (data.control && typeof data.control === 'object') ? data.control : null;
+    var grid = swNode('dl', 'ss-metrics');
+    grid.append(swMetric('งวดที่ตัดสิน', fmtCount(data.draws), 'draws'));
+    grid.append(swMetric('ตั๋วที่ตรง', fmtCount(data.ticket_hits), 'ticket_hits'));
+    grid.append(swMetric('งวดที่ถูก', fmtCount(data.draw_hits), 'draw_hits'));
+    grid.append(swMetric('อัตราถูก', swPercent(data.hit_rate), 'hit_rate'));
+    grid.append(swMetric('คาดหวังจากการสุ่ม', swStat(data.expected), 'expected'));
+    grid.append(swMetric('ช่วงเชื่อมั่น 95%', swInterval(data.ci95), 'ci95'));
+    grid.append(swMetric('เฉลี่ยชุดสุ่ม', control ? swStat(control.mean_draw_hits) : '—', 'control_mean'));
+    grid.append(swMetric('รอผล', fmtCount(data.pending), 'pending'));
+    grid.append(swMetric('งวดที่ชุดสุ่มถูก', fmtCount(data.control_hit_draws), 'control_hit_draws'));
+    refs.swResultsBody.replaceChildren(grid);
+    setHidden(refs.swResults, false);
+  }
+
   /* ---- top-level render --------------------------------------------------- */
 
   function render(raw, options) {
@@ -678,10 +935,41 @@
       render(data);
       hasData = true;
       setConnection('เชื่อมต่อแล้ว', 'done');
+      loadSwarm(requested);
+      loadSwarmResults();
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       if (my === seq) setConnection('ขาดการเชื่อมต่อ', 'failed');
     } finally { if (my === seq) busy = false; }
+  }
+
+  async function loadSwarm(requested) {
+    if (swController) swController.abort();
+    var ctrl = new AbortController();
+    swController = ctrl;
+    var my = ++swSeq;
+    try {
+      var url = SW_API + (requested ? '?date=' + encodeURIComponent(requested) : '');
+      var res = await fetch(url, { signal: ctrl.signal, cache: 'no-store', headers: { Accept: 'application/json' } });
+      if (res && res.ok === false) throw new Error('HTTP ' + res.status);
+      var data = await res.json();
+      if (my !== swSeq || requested !== date) return;
+      renderSwarm(data);
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      if (my === swSeq && requested === date) showSwarmError();
+    }
+  }
+
+  async function loadSwarmResults() {
+    var my = ++swResultsSeq;
+    try {
+      var res = await fetch(SW_RESULTS_API, { cache: 'no-store', headers: { Accept: 'application/json' } });
+      if (res && res.ok === false) throw new Error('HTTP ' + res.status);
+      var data = await res.json();
+      if (my !== swResultsSeq) return;
+      renderSwarmResults(data);
+    } catch (err) { /* results block stays hidden; the live block reports the connection */ }
   }
 
   function stopPolling() {

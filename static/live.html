@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="live.css?v=ledger-20261223">
+<link rel="stylesheet" href="live.css?v=swarm-20261223">
 </head>
 <body>
 <a class="skip-link" href="#current">ข้ามไปยังสถานะปัจจุบัน</a>
@@ -87,6 +87,36 @@
       <div id="debate-body" class="debate-body"></div>
     </section>
 
+    <section id="super-swarm" class="panel" aria-labelledby="super-swarm-title">
+      <div class="section-head">
+        <div class="section-head-main">
+          <span class="eyebrow">SUPER SWARM · 10 ทีม · 20 บทบาท</span>
+          <h2 id="super-swarm-title">Super Swarm</h2>
+        </div>
+        <div class="ss-head-meta">
+          <span id="sw-prior" class="badge" hidden>กำลังดูผลรอบก่อน</span>
+          <span class="section-hint">10 ทีม · 20 บทบาท · อัปเดตอัตโนมัติทุก 2 วินาที</span>
+        </div>
+      </div>
+      <div id="super-swarm-body" class="ss-body" aria-live="polite">
+        <p class="ss-empty" id="ss-empty">ยังไม่มีข้อมูล Super Swarm</p>
+        <p class="ss-error" id="sw-error" hidden>เชื่อมต่อ Super Swarm ไม่ได้</p>
+        <div id="sw-selection" class="ss-selection" hidden></div>
+        <div id="sw-teams" class="ss-teams" hidden></div>
+        <div id="sw-debate" class="ss-debate" hidden></div>
+        <ul id="sw-tests" class="ss-tests" hidden></ul>
+      </div>
+      <section id="sw-results" class="ss-results" aria-labelledby="sw-results-title" hidden>
+        <div class="section-head">
+          <div class="section-head-main">
+            <span class="eyebrow">RESULTS</span>
+            <h3 id="sw-results-title">ผลหลังงวดเทียบชุดสุ่ม</h3>
+          </div>
+        </div>
+        <div id="sw-results-body" class="ss-results-body"></div>
+      </section>
+    </section>
+
     <div class="split">
       <section class="panel" aria-labelledby="events-title">
         <div class="section-head">
@@ -142,6 +172,6 @@
   </footer>
 </div>
 
-<script src="live.js?v=ledger-20261223"></script>
+<script src="live.js?v=swarm-20261223"></script>
 </body>
 </html>

@@ -1194,6 +1194,111 @@ def api_ticket_analysis(col: str = Query("top3"), numbers: str = Query(...)):
         return _api_failure(e, data=[])
 
 
+@app.get('/api/super-swarm/live')
+def api_super_swarm_live(date: str = Query(...)):
+    import llm_god
+    try:
+        target_date = llm_god._canonical_target(date).isoformat()
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    import super_swarm, swarm_roster, swarm_store
+    from thai_time import THAILAND_TZ
+    try:
+        role_order = {role_id: index for index, role_id in enumerate(swarm_roster.ROLE_IDS)}
+        with swarm_store.connection() as db:
+            events = {}
+            for row in db.execute(
+                    'SELECT team_id, role_id, status, summary FROM swarm_team_events '
+                    'WHERE target_date=?', (target_date,)).fetchall():
+                events[(row['team_id'], row['role_id'])] = (row['status'], row['summary'] or '')
+            teams = []
+            for team in swarm_roster.TEAMS:
+                roles, statuses = [], []
+                for role_id in team['roles']:
+                    event = events.get((team['id'], role_id))
+                    status = event[0] if event else 'pending'
+                    roles.append({'role_id': role_id,
+                                  'label_th': swarm_roster.ROLE_BY_ID[role_id]['label_th'],
+                                  'status': status, 'summary': event[1] if event else ''})
+                    statuses.append(status)
+                if 'failed' in statuses:
+                    team_status = 'failed'
+                elif 'ok' in statuses:
+                    team_status = 'ok'
+                elif 'skipped' in statuses:
+                    team_status = 'skipped'
+                else:
+                    team_status = 'not_run'
+                teams.append({'team_id': team['id'], 'name_th': team['name_th'],
+                              'work_item': team['work_item'], 'status': team_status,
+                              'roles': roles})
+            votes_by_round = {}
+            for row in db.execute(
+                    'SELECT round, role_id, vote, reason, evidence_code FROM swarm_debate_votes '
+                    'WHERE target_date=?', (target_date,)).fetchall():
+                votes_by_round.setdefault(int(row['round']), []).append({
+                    'role_id': row['role_id'], 'vote': row['vote'],
+                    'reason': row['reason'] or '', 'evidence_code': row['evidence_code'] or ''})
+            rounds = []
+            for round_no in sorted(votes_by_round):
+                votes = sorted(votes_by_round[round_no],
+                               key=lambda vote: (role_order.get(vote['role_id'], len(role_order)),
+                                                 vote['role_id']))
+                rounds.append({'round': round_no, 'votes': votes})
+            tests = [{'tid': row['tid'], 'kind': row['kind'], 'status': row['status'],
+                      'summary': row['summary'] or ''}
+                     for row in db.execute(
+                         'SELECT tid, kind, status, summary FROM swarm_tests '
+                         'WHERE target_date=? ORDER BY tid', (target_date,)).fetchall()]
+            prediction = super_swarm.get_prediction(target_date, db=db)
+        selection = None
+        if prediction is not None:
+            selection = {'locked': True, 'numbers': prediction['numbers'],
+                         'source': prediction['source'],
+                         'rationale': prediction['rationale'] or '',
+                         'locked_at': prediction['locked_at'],
+                         'data_fingerprint': prediction['data_fingerprint']}
+        return {
+            'ok': True,
+            'protocol': swarm_store.PIPELINE_VERSION,
+            'target_date': target_date,
+            'is_prior': target_date < datetime.now(THAILAND_TZ).date().isoformat(),
+            'flag': {'enabled': super_swarm.enabled()},
+            'teams': teams,
+            'debate': {'rounds': rounds},
+            'tests': tests,
+            'selection': selection,
+        }
+    except Exception as e:
+        return _api_failure(e, ok=False)
+
+
+@app.get('/api/super-swarm/results')
+def api_super_swarm_results():
+    import super_swarm
+    try:
+        return {'ok': True, **super_swarm.results_summary()}
+    except Exception as e:
+        return _api_failure(e, ok=False)
+
+
+@app.post('/api/super-swarm/run')
+async def api_super_swarm_run(request: Request):
+    import super_swarm
+    if not super_swarm.enabled():
+        return JSONResponse(status_code=403, content={'ok': False, 'error': 'super-swarm disabled'})
+    try:
+        body = await request.json()
+        if not isinstance(body, dict) or not isinstance(body.get('date'), str):
+            raise ValueError('date must be a YYYY-MM-DD string in the JSON body')
+        report = super_swarm.run(body['date'])
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+    except Exception as e:
+        return _api_failure(e, ok=False)
+    return {'ok': True, 'report': report}
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("main:app", host="127.0.0.1", port=8509, reload=True)
