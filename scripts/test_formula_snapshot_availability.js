@@ -67,22 +67,6 @@ assert.equal(sandbox.syncFormulaSnapshotButton(), true);
 assert.equal(button.disabled, false, 'a valid current standard candidate enables saving');
 assert.match(hint.textContent, /ประวัติ Snapshot/);
 
-state.activeTab = 'FANO';
-candidates = [{ textContent: '12345' }];
-sandbox.syncFormulaSnapshotButton();
-assert.equal(button.disabled, true, 'Fano requires six-digit candidates');
-candidates = [{ textContent: '000123' }];
-assert.equal(sandbox.syncFormulaSnapshotButton(), true);
-
-state.activeTab = 'FANO';
-candidates = [{ textContent: '00012' }];
-assert.equal(sandbox.syncFormulaSnapshotButton(), false, 'Fano still rejects shorter candidates');
-
-state.activeTab = 'ASTRA';
-sandbox.syncFormulaSnapshotButton();
-assert.equal(button.disabled, true, 'Astra uses its separate report snapshot');
-assert.match(hint.textContent, /Astra/);
-
 assert.match(html, /id="f-save-snapshot"[^>]*disabled/);
 assert.match(html, /id="formula-snapshot-help"[^>]*role="status"/);
 console.log('PASS: Formula Snapshot availability states and initial accessible guidance');

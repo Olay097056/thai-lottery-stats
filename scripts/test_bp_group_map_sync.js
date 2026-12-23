@@ -39,9 +39,13 @@ function check(label, cond) {
 }
 
 const gk = Object.keys(grp).sort();
-const bk = Object.keys(bpMap).sort();
+// BP_GROUP_MAP is kept intact for historic receipts; _GRP retired these five groups.
+const RETIRED_GROUPS = ['I', 'J', 'HM', 'FANO', 'RLL'];
+const activeBpMap = {};
+Object.keys(bpMap).forEach(k => { if (!RETIRED_GROUPS.includes(k)) activeBpMap[k] = bpMap[k]; });
+const bk = Object.keys(activeBpMap).sort();
 check('_GRP is non-empty (extraction sanity)', gk.length > 0);
-check('BP_GROUP_MAP has exactly the same set of group-letter keys as _GRP',
+check('BP_GROUP_MAP filtered to active groups has exactly the same set of group-letter keys as _GRP',
   JSON.stringify(gk) === JSON.stringify(bk));
 gk.forEach(k => {
   check(`group "${k}": BP_GROUP_MAP entry is a [label,color] pair`,
@@ -51,9 +55,10 @@ gk.forEach(k => {
   check(`group "${k}": color matches _GRP (_GRP="${grp[k][1]}" vs BP="${bpMap[k] && bpMap[k][1]}")`,
     bpMap[k] && grp[k][1] === bpMap[k][1]);
 });
-// Belt-and-suspenders: the two objects serialize identically once key order is normalized.
+// Belt-and-suspenders: _GRP and the active slice of BP_GROUP_MAP serialize identically once
+// key order is normalized (historic-only entries stay in BP_GROUP_MAP untouched).
 const norm = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
-check('_GRP and BP_GROUP_MAP are deep-equal (order-normalized)', norm(grp) === norm(bpMap));
+check('_GRP and active BP_GROUP_MAP are deep-equal (order-normalized)', norm(grp) === norm(activeBpMap));
 
 const groupSandbox = { BP_GROUP_MAP: bpMap };
 require('./frontend_source').prepareContext(groupSandbox);

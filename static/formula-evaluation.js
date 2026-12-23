@@ -3,11 +3,11 @@
 // กติกา (ตกลงใน CONTEXT.md):
 // - หนึ่งกลุ่ม = หนึ่งเสียงต่อหลัก (normalize มวลโหวตของแต่ละกลุ่มให้รวมเป็น 1 ต่อหลัก
 //   ไม่ว่ากลุ่มนั้นผลิตกี่ตัวเลข) — ไม่ถ่วงน้ำหนักตาม Edge
-// - หลัก 1–3 (index 0–2): ฟังเฉพาะ field 'front3' (กลุ่ม D, F) — เสียงเลขเต็ม 6 หลักของ
-//   I/J2 ถูกกันออกจากครึ่งหน้า เพื่อไม่ให้ครึ่งหน้ากลายเป็น copy ของกลุ่ม I; ถ้างวดไหน
-//   front3 ว่างทั้งหมด จึงค่อย fallback ไปใช้เสียง I/J2 (หน้านี้ต้องมีคำตอบเสมอ)
-// - หลัก 4–6 (index 3–5): ฟังทุก field type ที่ map ลงท้ายเลขได้ + เลขเต็มของ I/J2
-// - ผลลัพธ์ 10 ชุดผ่าน _imperialRoundRobin (K=8) เหมือนกลุ่ม I เพื่อเทียบ backtest แฟร์
+// - หลัก 1–3 (index 0–2): ฟังเฉพาะ field 'front3' (กลุ่ม D, F) — เลขเต็ม 6 หลักของ
+//   field pool6 ถูกกันออกจากครึ่งหน้า เพื่อไม่ให้ครึ่งหน้ากลายเป็นสำเนาของ field นั้น;
+//   ถ้างวดไหน front3 ว่างทั้งหมด จึงค่อย fallback ไปใช้เสียง pool6 (หน้านี้ต้องมีคำตอบเสมอ)
+// - หลัก 4–6 (index 3–5): ฟังทุก field type ที่ map ลงท้ายเลขได้ + เลขเต็มของ pool6
+// - ผลลัพธ์ 10 ชุดผ่าน _imperialRoundRobin (K=8) เพื่อเทียบ backtest แฟร์
 // จงใจ "ไม่" อยู่ใน _computeFormulasBatch: Mix เป็นอนุพันธ์ของทุกกลุ่ม ถ้าไหลเข้า
 // Picks/เลขแนะนำ จะ double-count สูตรแม่ของตัวเอง — ผู้บริโภคที่ต้องการ (backtest,
 // หน้า ไม่รู้ซื้ออะไรดี) ต้องเรียก _computeMixRow/_mixCompute เพิ่มเองเท่านั้น
@@ -39,7 +39,7 @@ function _mixCompute(formulaResults){
       case 'front3':
         preds.forEach(p=>{if(/^\d{3}$/.test(p))for(let i=0;i<3;i++)addVote(g,i,p[i]);});
         break;
-      case 'pool6': // I/J2: หลักท้ายโหวตตรง, หลักหน้าเก็บไว้เป็น fallback เท่านั้น
+      case 'pool6': // 6-digit fields: หลักท้ายโหวตตรง, หลักหน้าเก็บไว้เป็น fallback เท่านั้น
         preds.forEach(p=>{if(/^\d{6}$/.test(p)){for(let i=3;i<6;i++)addVote(g,i,p[i]);for(let i=0;i<3;i++)addTo(fallback[i],g,p[i]);}});
         break;
       case 'top3':
@@ -86,7 +86,7 @@ function _mixCompute(formulaResults){
   return {preds,positions,fallbackUsed};
 }
 
-// แถวสำหรับตาราง Backtest — field pool6 เหมือน I1/I2/J2 (baseline ต่อ candidate เท่ากัน)
+// แถวสำหรับตาราง Backtest — field pool6 (baseline ต่อ candidate เท่ากัน)
 function _computeMixRow(formulaResults){
   try{
     const mix=_mixCompute(formulaResults);
@@ -235,29 +235,6 @@ function _computeFormulasBatch(prev, nextDateStr, historyCtx=[], extraRows=[]){
     }
   }catch(e){}
 
-  // ══ I. จักรพรรดิ — digit-position frequency across near1+prize2-5 pool ══
-  // ข้าม push ผลลัพธ์ทั้งหมดถ้า preds ว่าง (งวดก่อนหน้าไม่มีข้อมูล Sanook) แทนที่จะ push
-  // ชุดว่างเข้า backtest — งวดที่ไม่มีข้อมูลไม่ควรถูกนับเข้า total เพราะทายไม่ได้ตั้งแต่แรก
-  // (ไม่ใช่ "ทายแล้วพลาด") ไม่งั้น total จะถูกเจือจางด้วยงวดที่ไม่มีทางถูกได้เลย
-  try{
-    const _I=_imperialFormula(prev,10);
-    if(_I.length)results.push({name:'I1 จักรพรรดิ · เลขเต็ม6หลัก',preds:_I,field:'pool6',baseline:_I.length});
-  }catch(e){}
-
-  // ══ J. เจ้าสัว — bottom2 leg (ISSUE-13): search finalist, failed holdout gate, ships ทดลอง ══
-  try{
-    const _J1=_tycoonBottom2Formula(prev,nextDay,nextMonth,nextYear2);
-    if(_J1.length)results.push({name:'J1 เจ้าสัว · ท้าย2',preds:_J1,field:'bottom2',baseline:_J1.length,trust:'ทดลอง'});
-  }catch(e){}
-
-  // ══ HM. Hermes Pool 1-4 — value-weighted digit freq เป้า pool รางวัล 1-4 (PRD-hermes-pool-1-4.md) ══
-  // ทดลองถาวร per ADR-0003 (66/1e6 × 458 งวด ≈ 0.30 expected chance hits — no gate possible);
-  // group:'HM' explicit เพื่อไม่ให้ 'H' ปน experimentalGroups ของ dcRecommendedNumbers (มิสเตอร์ซี)
-  try{
-    const _HM=_hermesPool14Formula(prev,10);
-    if(_HM.length)results.push({name:'HM · Hermes Pool 1-4',group:'HM',preds:_HM,field:'pool6_14',baseline:_HM.length,trust:'ทดลอง'});
-  }catch(e){}
-
   // ══ F. Pattern Link — train/test derived transition links (ไม่มองอนาคต) ══
   try{
     const _P=_patternLinkFormulas({date:prev.date,prize1:p6,top3:t3,bottom2:b2,front3_1:f31,front3_2:f32,back3_1:bk1,back3_2:bk2},nextDateStr);
@@ -275,7 +252,7 @@ function _computeFormulasBatch(prev, nextDateStr, historyCtx=[], extraRows=[]){
     }
   }catch(e){}
 
-  // Only live call sites pass extraRows (the RLL forecast). The rolling backtest loops never do,
+  // Only live call sites pass extraRows (stored forecasts). The rolling backtest loops never do,
   // so a stored forecast can never be replayed into a historical draw.
   for(const row of (extraRows||[]))results.push(row);
 
@@ -311,9 +288,7 @@ function _formulaBacktestRowsForTargets(formulaResults=[]){
 const FormulaBtProgress=(()=>{
   const steps=[
     {key:'history',label:'ข้อมูลย้อนหลัง'},
-    {key:'fano-v4',label:'ระนาบฟาโน v4'},
-    {key:'fano-v5',label:'ระนาบฟาโน v5'},
-    {key:'assemble',label:'สรุปผล'},
+    {key:'assemble',label:'ประกอบผลลัพธ์'},
   ];
   const labels={pending:'รอ',active:'กำลังทำ',complete:'เสร็จ',failed:'ไม่สำเร็จ',skipped:'ข้าม'};
   let startedAt=0,elapsedTimer=null,activeStage='';
@@ -402,18 +377,6 @@ function _formulaBtSetStepState(key,state){FormulaBtProgress.setStepState(key,st
 function _formulaBtBegin(){FormulaBtProgress.begin();}
 function _formulaBtSetStage(key,detail=''){FormulaBtProgress.setStage(key,detail);}
 
-function _formulaBtForecastPayloadIsComplete(payload,targets,validForecasts){
-  if(payload?.ok!==true||!Array.isArray(payload.forecasts)||!Array.isArray(payload.skipped_targets))return false;
-  if(validForecasts.length!==payload.forecasts.length)return false;
-  const requested=new Set(targets);
-  const forecastDates=new Set(validForecasts.map(f=>f.target_date));
-  const skippedDates=new Set(payload.skipped_targets);
-  if(forecastDates.size!==validForecasts.length||skippedDates.size!==payload.skipped_targets.length)return false;
-  if([...forecastDates,...skippedDates].some(date=>typeof date!=='string'||!requested.has(date)))return false;
-  if([...forecastDates].some(date=>skippedDates.has(date)))return false;
-  return forecastDates.size+skippedDates.size===requested.size;
-}
-
 function _formulaBtFinish(kind,message,detail='',retryable=false){FormulaBtProgress.finish(kind,message,detail,retryable);}
 
 async function runFormulaBacktest(){
@@ -453,77 +416,7 @@ async function runFormulaBacktest(){
   let tested=0;
   let selectedTested=0;
 
-  // Build the forecast target list once; each method's candidates come only
-  // from draws strictly before its target.
-  const forecastTargetDates=[];
-  for(let i=0;i<rows.length-1&&forecastTargetDates.length<targetTest;i++){
-    if(!_formulaActualDigits(rows[i],'prize1',6,true)||!_formulaActualDigits(rows[i+1],'prize1',6,true))continue;
-    const rawDate=String(rows[i]?.date||'');
-    const[d,m,y]=rawDate.split('/').map(Number);
-    if(d&&m&&y)forecastTargetDates.push(`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`);
-  }
-  const forecastTargets=[...new Set(forecastTargetDates)];
-  const forecastScopeDetail=`คำทำนาย ${forecastTargets.length} งวด · รวมช่วง Rolling edge สูงสุด ${Math.max(...FORMULA_BT_WINDOWS)} งวด · ตัวเลือกหลัก ${n} งวด`;
-  const failedStages=[];
-  let anyStageRetryable=false;
-  let fanoForecastsByDate=new Map();
-  let fanoNotice='';
-  let fanoV5ForecastsByDate=new Map();
-  let fanoV5Notice='';
-  if(forecastTargets.length){
-    _formulaBtSetStage('fano-v4',forecastScopeDetail);
-    const fanoResponse=await api(`fano/backtest?targets=${encodeURIComponent(forecastTargets.join(','))}`,{suppressNetworkToast:true,suppressSpinnerAnnouncement:true});
-    const validFanoForecasts=(Array.isArray(fanoResponse?.forecasts)?fanoResponse.forecasts:[]).filter(f=>
-      typeof f?.target_date==='string'&&Array.isArray(f.numbers)&&f.numbers.length===5&&
-      f.numbers.every(n=>/^\d{6}$/.test(String(n)))&&new Set(f.numbers.map(String)).size===5
-    );
-    if(_formulaBtForecastPayloadIsComplete(fanoResponse,forecastTargets,validFanoForecasts)){
-      fanoForecastsByDate=new Map(validFanoForecasts.map(f=>[f.target_date,f]));
-      const selectedTargets=forecastTargets.slice(0,n);
-      const selectedAvailable=selectedTargets.filter(date=>fanoForecastsByDate.has(date)).length;
-      const selectedMissing=selectedTargets.length-selectedAvailable;
-      const expectedHits=selectedAvailable*5/1e6;
-      fanoNotice=`ระนาบฟาโน v4 · Variable Neighborhood Cover: รางวัลที่ 1 ตรง 6 หลัก · ปรับพอร์ต 5 เลขจากประวัติก่อนวันเป้าหมาย · ${selectedAvailable} งวด${selectedMissing?` · ข้าม ${selectedMissing} งวดที่ประวัติน้อยกว่า 20 งวด`:''}`;
-      _formulaBtSetStepState('fano-v4','complete');
-    }else{
-      fanoNotice='ระนาบฟาโน v4: โหลดคำทำนายสำหรับ Backtest ไม่สำเร็จ จึงไม่รวมแถวนี้ในการคำนวณรอบนี้';
-      failedStages.push('ระนาบฟาโน v4');
-      anyStageRetryable=anyStageRetryable||fanoResponse?.retryable!==false;
-      _formulaBtSetStepState('fano-v4','failed');
-    }
-  }else{
-    fanoNotice='ระนาบฟาโน v4: ไม่มีวันเป้าหมายที่มีข้อมูลรางวัลที่ 1 ครบสำหรับ Backtest';
-    _formulaBtSetStepState('fano-v4','skipped');
-  }
-  if(forecastTargets.length){
-    _formulaBtSetStage('fano-v5',forecastScopeDetail);
-    const fanoV5Response=await api(`fano/backtest?targets=${encodeURIComponent(forecastTargets.join(','))}&version=fano-v5-adaptive-rank-codebook`,{suppressNetworkToast:true,suppressSpinnerAnnouncement:true});
-    const validV5Forecasts=(Array.isArray(fanoV5Response?.forecasts)?fanoV5Response.forecasts:[]).filter(f=>
-      typeof f?.target_date==='string'&&Array.isArray(f.numbers)&&f.numbers.length===5&&
-      f.numbers.every(n=>/^\d{6}$/.test(String(n)))&&new Set(f.numbers.map(String)).size===5
-    );
-    if(_formulaBtForecastPayloadIsComplete(fanoV5Response,forecastTargets,validV5Forecasts)){
-      fanoV5ForecastsByDate=new Map(validV5Forecasts.map(f=>[f.target_date,f]));
-      const selectedTargets=forecastTargets.slice(0,n);
-      const selectedAvailable=selectedTargets.filter(date=>fanoV5ForecastsByDate.has(date)).length;
-      const selectedMissing=selectedTargets.length-selectedAvailable;
-      fanoV5Notice=`ระนาบฟาโน v5 · Adaptive Rank Codebook: สำรวจย้อนหลัง ${selectedAvailable} งวด · config ถูกเลือกแบบ post-hoc จากการค้นหา 1,000,000 แบบบนชุด 759 งวดเดียวกัน จึงไม่ใช่ค่าประเมินอิสระ${selectedMissing?` · ข้าม ${selectedMissing} งวดที่มีประวัติน้อยกว่า 20 งวด`:''}`;
-      _formulaBtSetStepState('fano-v5','complete');
-    }else{
-      fanoV5Notice='ระนาบฟาโน v5: โหลดคำทำนายสำหรับ Backtest ไม่สำเร็จ จึงไม่รวมแถวนี้ในการคำนวณรอบนี้';
-      failedStages.push('ระนาบฟาโน v5');
-      anyStageRetryable=anyStageRetryable||fanoV5Response?.retryable!==false;
-      _formulaBtSetStepState('fano-v5','failed');
-    }
-  }else{
-    fanoV5Notice='ระนาบฟาโน v5: ไม่มีวันเป้าหมายที่มีข้อมูลรางวัลที่ 1 ครบสำหรับ Backtest';
-    _formulaBtSetStepState('fano-v5','skipped');
-  }
-  LotteryServerData.formula.backtestNotice=[fanoNotice,fanoV5Notice].filter(Boolean).join(' · ');
-  LotteryServerData.formula.backtestPartial=failedStages.length>0;
-  LotteryServerData.formula.backtestRetryable=anyStageRetryable;
-
-  _formulaBtSetStage('assemble','กำลังสรุปสูตรและจัดตารางผล');
+  _formulaBtSetStage('assemble','กำลังประกอบผลลัพธ์ Backtest');
   for(let i=0;i<rows.length-1&&tested<targetTest;i++){
     const curr=rows[i];
     const prev=rows[i+1];
@@ -548,39 +441,17 @@ async function runFormulaBacktest(){
     const pool6Complete=!!(hasSecondary&&prize4&&prize5);
     const pool6Set=pool6Complete?new Set([curr.prize1,...secondary6,...prize4,...prize5]):null;
     const poolTail3Set=pool6Set?new Set([...pool6Set].map(v=>v.slice(-3))):null;
-    // pool 1-4 (HM · Hermes Pool 1-4, PRD-hermes-pool-1-4.md): prize1 + prize2×5 + prize3×10 +
-    // prize4×50 = 66 เลข — ไม่รวม near1/prize5 (board แยกตามกติกาคงที่ข้อ 1)
-    const pool14Complete=!!(prize2&&prize3&&prize4);
-    const pool14Set=pool14Complete?new Set([curr.prize1,...prize2,...prize3,...prize4]):null;
     const formulaResults=_computeFormulasBatch(prev,isoDate,historyCtx);
     const backtestResults=_formulaBacktestRowsForTargets(formulaResults);
-    // Mix เข้าตาราง backtest เฉพาะงวดที่มี pool6 producer (I/J มีข้อมูล Sanook) — เงื่อนไข
-    // เดียวกับที่ I1/I2/J2 ข้ามงวดไร้ pool เพื่อให้ baseline pool6 เทียบกันแฟร์
-    if(formulaResults.some(fr=>fr.field==='pool6')){
-      const mixRow=_computeMixRow(formulaResults);
-      if(mixRow)backtestResults.push(mixRow);
-    }
-    const fanoForecast=fanoForecastsByDate.get(isoDate);
-    if(fanoForecast){
-      backtestResults.push({
-        name:'ระนาบฟาโน v4 · Variable Neighborhood Cover',group:'FANO',preds:fanoForecast.numbers,
-        field:'prize1_exact',baseline:5,trust:'ทดลอง',
-      });
-    }
-    const fanoV5Forecast=fanoV5ForecastsByDate.get(isoDate);
-    if(fanoV5Forecast){
-      backtestResults.push({
-        name:'ระนาบฟาโน v5 · Adaptive Rank Codebook · post-hoc',group:'FANO',preds:fanoV5Forecast.numbers,
-        field:'prize1_exact',baseline:5,trust:'ทดลอง',
-      });
-    }
+    const mixRow=_computeMixRow(formulaResults);
+    if(mixRow)backtestResults.push(mixRow);
     for(const fr of backtestResults){
       if(!stats[fr.name]){
-        stats[fr.name]={hits:0,total:0,preds_n:fr.baseline,field:fr.field,trust:fr.trust||null,mix:fr.mix||false,group:fr.group||null,subHits:0,subTotal:0,slots:fr.slots||2,pool14:{hits:0,total:0},windows:{}};
+        stats[fr.name]={hits:0,total:0,preds_n:fr.baseline,field:fr.field,trust:fr.trust||null,mix:fr.mix||false,group:fr.group||null,subHits:0,subTotal:0,slots:fr.slots||2,windows:{}};
         FORMULA_BT_WINDOWS.forEach(w=>{stats[fr.name].windows[w]={hits:0,total:0};});
       }
       const s=stats[fr.name];
-      const hit=_formulaHitForField(fr,curr,{pool6Set,poolTail3Set,pool14Set});
+      const hit=_formulaHitForField(fr,curr,{pool6Set,poolTail3Set});
       const primaryPrizeOnly=fr.field==='prize1_exact';
       const subHit=hasSecondary&&!primaryPrizeOnly?_formulaSecondaryHit(fr,secondary6,secTail2,secTail3):false;
       if(tested<=n){
@@ -592,14 +463,6 @@ async function runFormulaBacktest(){
         if(hasSecondary&&!primaryPrizeOnly&&Array.isArray(fr.preds)&&fr.preds.length){
           s.subTotal++;
           if(subHit)s.subHits++;
-        }
-        // Board Pool 1-4 (เปรียบเทียบทุก pool6 producer ด้วยเกณฑ์เดียวกัน — กติกาคงที่ข้อ 1);
-        // guard length===6 — preds 3 หลัก (HM2/HM3/C3) เทียบกับ hit-set 66 เลขเต็ม 6 หลักไม่ได้
-        // (จะโชว์ 0/457 หลอกตา) → ข้าม
-        const pool14Preds=Array.isArray(fr.preds)?fr.preds.map(String).filter(p=>/^[0-9]{6}$/.test(p)):[];
-        if((fr.field==='pool6'||fr.field==='pool6_14')&&pool14Set?.size&&pool14Preds.length){
-          s.pool14.total++;
-          if(pool14Preds.some(p=>pool14Set.has(p)))s.pool14.hits++;
         }
       }
       FORMULA_BT_WINDOWS.forEach(w=>{
@@ -642,34 +505,17 @@ async function runFormulaBacktest(){
       const wpct=ws.total?ws.hits/ws.total*100:null;
       rolling[w]={hits:ws.hits,total:ws.total,pct:wpct,edge:wpct==null||rollingBaselineP==null?null:wpct-rollingBaselineP};
     });
-    const _GRP={'A':['A · กูชอบ','var(--gold)'],'B':['B · ลอตโตพลัส','#4d9de0'],'C':['C · พิชิตโชค','#a855f7'],'D':['D · Claude','#22d3ee'],'X':['F · Codex','#a3e635'],'G':['G · แม่นขั้นเทพ','#f05454'],'H':['H · มิสเตอร์ซี','#f59e0b'],'E':['E · สายมู','#ec4899'],'I':['I · จักรพรรดิ','#c084fc'],'J':['J · เจ้าสัว','#10b981'],'HM':['HM · Hermes Pool 1-4','#2dd4bf'],'FANO':['ระนาบฟาโน · รางวัลที่ 1','#67e8f9'],'RLL':['RLL · Reinforcement Learn LLM','#f472b6'],'LLMGOD':['LLM GOD · 5 ชุด Pool 1-5','#a78bfa']};
+    const _GRP={'A':['A · กูชอบ','var(--gold)'],'B':['B · ลอตโตพลัส','#4d9de0'],'C':['C · พิชิตโชค','#a855f7'],'D':['D · Claude','#22d3ee'],'X':['F · Codex','#a3e635'],'G':['G · แม่นขั้นเทพ','#f05454'],'H':['H · มิสเตอร์ซี','#f59e0b'],'E':['E · สายมู','#ec4899'],'LLMGOD':['LLM GOD · 5 ชุด Pool 1-5','#a78bfa']};
     const gKey=s.group||name[0];
     const [group,groupColor]=s.mix?['MIX · รวมทุกสูตร','#f2ca73']:(_GRP[gKey]||[gKey,'var(--text3)']);
     const subPct=s.subTotal>0?s.subHits/s.subTotal*100:null;
     const edge50=rolling[50]?.edge??null,edge100=rolling[100]?.edge??null,edge200=rolling[200]?.edge??null;
     const degraded=rolling[200]?.total>=180&&edge200!=null&&edge200<-5;
-    return {name,group,groupColor,field:s.field,typeLabel,board,total:s.total,hits:s.hits,pct,baseP,baseLabel,edge,ciLow,ciHigh,subHits:s.subHits||0,subTotal:s.subTotal||0,subPct,rolling,edge50,edge100,edge200,degraded,trust:s.trust||null,preds_n:s.preds_n,pool14Hits:s.pool14?.hits||0,pool14Total:s.pool14?.total||0};
+    return {name,group,groupColor,field:s.field,typeLabel,board,total:s.total,hits:s.hits,pct,baseP,baseLabel,edge,ciLow,ciHigh,subHits:s.subHits||0,subTotal:s.subTotal||0,subPct,rolling,edge50,edge100,edge200,degraded,trust:s.trust||null,preds_n:s.preds_n};
   });
-  // RLL has no historical row by construction: one live call per draw, so its evidence is
-  // prospective only. It ships as a shaped row with no sample ("—"), never a fabricated history.
-  const RLL_SHIP_DATE='2026-11-16';
-  const rllDraws=(rows||[]).filter(r=>{
-    const [d,m,y]=String(r.date||'').split('/').map(Number);
-    if(!d||!m||!y)return false;
-    const iso=`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-    return iso>RLL_SHIP_DATE&&/^[0-9]{6}$/.test(String(r.prize1||''));
-  }).length;
-  if(selectedTested>0)LotteryServerData.formula.backtestRows.push({
-    name:'RLL · Reinforcement Learn LLM',group:'RLL · Reinforcement Learn LLM',groupColor:'#f472b6',
-    field:'prize1_exact',typeLabel:'รางวัลที่ 1 ตรง 6 หลัก',board:'รางวัลที่ 1 · ตรง 6 หลัก',
-    total:0,hits:0,pct:null,baseP:null,baseLabel:'—',edge:null,ciLow:null,ciHigh:null,
-    subHits:0,subTotal:0,subPct:null,rolling:{},edge50:null,edge100:null,edge200:null,degraded:false,
-    trust:'ทดลอง',preds_n:5,pool14Hits:0,pool14Total:0,
-    prospective:{since:RLL_SHIP_DATE,draws:rllDraws,expectedHits:rllDraws*5/1e6}});
   // LLM GOD has the same construction: one live four-stage call per draw, no reproducible historical row.
   // Its field is pool6, so the expected-hit figure is five tickets against 168 numbers — 0.388 over the
-  // 462 draws that carry a complete pool. The group is pushed as the KEY, not the label: _GRP is keyed
-  // 'LLMGOD', and RLL's own row passes its label here, which makes the colour lookup miss.
+  // 462 draws that carry a complete pool.
   const LLMGOD_SHIP_DATE='2026-11-16';
   const llmGodDraws=(rows||[]).filter(r=>{
     const [d,m,y]=String(r.date||'').split('/').map(Number);
@@ -682,12 +528,11 @@ async function runFormulaBacktest(){
     field:'pool6',typeLabel:'Pool 6หลัก',board:'Pool 1-5',
     total:0,hits:0,pct:null,baseP:null,baseLabel:'—',edge:null,ciLow:null,ciHigh:null,
     subHits:0,subTotal:0,subPct:null,rolling:{},edge50:null,edge100:null,edge200:null,degraded:false,
-    trust:'ทดลอง',preds_n:5,pool14Hits:0,pool14Total:0,
+    trust:'ทดลอง',preds_n:5,
     prospective:{since:LLMGOD_SHIP_DATE,draws:llmGodDraws,expectedHits:llmGodDraws*5*168/1e6}});
   LotteryUiState.formula.sortKey='edge';LotteryUiState.formula.sortAsc=false;
   _renderBtTable();
-  const partial=failedStages.length>0;
-  _formulaBtFinish(partial?'partial':'success',partial?`ได้ผลบางส่วน · ${selectedTested} งวด`:`Backtest เสร็จแล้ว · ${selectedTested} งวด`,partial?`โหลดไม่สำเร็จ: ${failedStages.join(', ')} · ตารางที่แสดงอาจขาดสูตรเหล่านี้`:LotteryServerData.formula.backtestRetryable?'บางสูตรมีข้อผิดพลาด · ใช้ปุ่มลองอีกครั้งเพื่อคำนวณใหม่':`ใช้เวลา ${_formulaBtFormatElapsed(FormulaBtProgress.elapsed())}`,anyStageRetryable);
+  _formulaBtFinish('success',`Backtest เสร็จแล้ว · ${selectedTested} งวด`,LotteryServerData.formula.backtestRetryable?'บางสูตรมีข้อผิดพลาด · ใช้ปุ่มลองอีกครั้งเพื่อคำนวณใหม่':`ใช้เวลา ${_formulaBtFormatElapsed(FormulaBtProgress.elapsed())}`,LotteryServerData.formula.backtestRetryable);
   if(LotteryUiState.formula.hasRun){
     try{runAllFormulas();}catch(e){
       _renderFormulaFinalPicks();
@@ -726,43 +571,5 @@ function _formulaBtSummaryHtml(rows){
     ${card('Best hit rate',`${bestHit.pct.toFixed(1)}%`,bestHit.name)}
     ${card('ชุดน้อยแต่น่าสนใจ',`${focused.edge>=0?'+':''}${focused.edge.toFixed(1)}%`,focused.name,focused.edge>0?'pos':'')}
     ${card('ควรระวัง',`${risky.edge>=0?'+':''}${risky.edge.toFixed(1)}%`,risky.name,'neg')}
-  </div>`;
-}
-
-// ตารางเปรียบเทียบ Board Pool 1-4 (PRD-hermes-pool-1-4.md) — ทุกสูตรที่ทายเลขเต็ม 6 หลัก
-// (I1/I2/J2/Mix/Hermes) ถูกวัดซ้ำกับ hit-set รางวัลที่ 1/2/3/4 (66 เลข) ด้วยเกณฑ์เดียวกัน
-// 10 ชุด/งวด — พื้นที่พิสูจน์ "เหนือกว่าทุกสูตร" แบบตรงไปตรงมา (กติกาคงที่ข้อ 1: board แยก)
-function _renderPool14Comparison(rows){
-  const cands=rows.filter(r=>(r.field==='pool6'||r.field==='pool6_14')&&r.pool14Total>0);
-  if(!cands.length)return '';
-  const sorted=[...cands].sort((a,b)=>b.pool14Hits-a.pool14Hits||b.pool14Total-a.pool14Total);
-  const k=Math.max(...cands.map(r=>r.preds_n||10)); // ทุก pool6 producer ปล่อย 10 ชุด (Hermes/I/J/Mix)
-  const baseP=(1-Math.pow(1-66/1e6,k))*100;
-  const tested14=Math.max(...sorted.map(r=>r.pool14Total));
-  const tr=r=>{
-    const pct=r.pool14Total?r.pool14Hits/r.pool14Total*100:0;
-    const edge=pct-baseP;
-    const ec=edge>0?'var(--green)':edge<0?'var(--red)':'var(--text2)';
-    return `<tr>
-      <td><span class="formula-group-chip" style="--formula-group-color:${r.groupColor}">${r.group}</span>${r.name}${r.trust?` <span class="trust-badge">${r.trust}</span>`:''}</td>
-      <td style="text-align:right;font-weight:700;color:${ec}">${r.pool14Hits}</td>
-      <td style="text-align:right">${r.pool14Total}</td>
-      <td style="text-align:right;font-weight:700;color:${ec}">${pct.toFixed(3)}%</td>
-      <td style="text-align:right;font-size:.72rem;color:var(--text3)">${baseP.toFixed(3)}%</td>
-      <td style="text-align:right;font-weight:700;color:${ec}">${edge>=0?'+':''}${edge.toFixed(3)}%</td>
-    </tr>`;
-  };
-  return `<div class="card" style="margin-top:12px">
-    <h2 class="card-title">🏆 ตารางเปรียบเทียบ Board Pool 1-4 (รางวัลที่ 1/2/3/4 · 66 เลข)</h2>
-    <div style="font-size:.72rem;color:var(--text3);margin-bottom:10px">
-      ทุกสูตรที่ทายเลขเต็ม 6 หลักวัดซ้ำด้วยเกณฑ์เดียวกัน — ถูก = เลขตรงตัวใดตัวหนึ่งใน pool รางวัล 1–4 ของงวดนั้น ·
-      baseline สุ่ม ${k} ชุด = ${baseP.toFixed(3)}%/งวด (66/1,000,000) · ${tested14} งวดที่วัดได้ ≈ คาดถูกโดยบังเอิญ ${(tested14*k*66/1e6).toFixed(2)} ครั้งตลอด —
-      ผล "0 hit ทุกสูตร / เทียบไม่ได้" คือผลที่คาดไว้ตาม PRD ไม่ใช่ความล้มเหลว
-    </div>
-    <div class="tbl-wrap" tabindex="0" role="region" aria-label="ตารางเปรียบเทียบ Backtest Pool 1-4 เลื่อนแนวนอนเพื่อดูคอลัมน์เพิ่มเติม"><table>
-      <caption class="sr-only">เปรียบเทียบผล Backtest ของสูตร Pool 1-4</caption>
-      <thead><tr><th>สูตร</th><th style="text-align:right">ถูก</th><th style="text-align:right">งวด</th><th style="text-align:right">%แม่น</th><th style="text-align:right">Baseline</th><th style="text-align:right">Edge</th></tr></thead>
-      <tbody>${sorted.map(tr).join('')}</tbody>
-    </table></div>
   </div>`;
 }

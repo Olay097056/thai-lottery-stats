@@ -56,16 +56,6 @@ var FirstPrizeFeature = (() => {
     </div>`;
     status(data.records.length?'อ่านทะเบียนแล้ว · งวดที่ยังไม่มีผลแสดงรอผล':'ยังไม่มีคำทำนายที่ลงทะเบียนไว้ · เปิดหน้าทำนายเพื่อล็อกชุดก่อนงวด',statusId);
   }
-  async function experiment(){
-    if(busy)return;
-    const date=document.getElementById('shared-draw-date')?.value;
-    busy=true;status('กำลังคำนวณและลงทะเบียน Astra v1, Sigma, ระนาบฟาโน v4 + v5 และชุดถอดองค์ประกอบ...');
-    try{
-      const result=await api('first-prize/experiment?date='+encodeURIComponent(date),{method:'POST'});
-      if(result.ok===false){status(result.error);return;}
-      await board();
-    }finally{busy=false;}
-  }
   async function registerClient(method,numbers,date,settings,provenance){
     return api('first-prize/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target_date:date,method,numbers,settings,provenance:provenance||{}})});
   }
@@ -119,5 +109,5 @@ var FirstPrizeFeature = (() => {
     const panel=document.getElementById('first-prize-panel');
     if(panel){panel.open=true;panel.scrollIntoView({block:'start',behavior:'smooth'});panel.querySelector('summary')?.focus();}
   }
-  return Object.freeze({board,experiment,formulas,predict,exportRecords,openRegistration});
+  return Object.freeze({board,formulas,predict,exportRecords,openRegistration});
 })();

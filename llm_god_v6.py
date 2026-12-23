@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-import astra
+from thai_time import THAILAND_TZ
 import llm_god as god
 import llm_god_v5 as v5
 import god_v6_models
@@ -74,7 +74,7 @@ def comparison(db):
 
 def forecast(day, clock=None):
     target = god._canonical_target(day)
-    clock = clock or (lambda: datetime.now(astra.THAILAND_TZ))
+    clock = clock or (lambda: datetime.now(THAILAND_TZ))
     with god.connection() as db:
         setup(db)
 
@@ -115,7 +115,7 @@ def forecast(day, clock=None):
 
 
 def settle(results, now=None):
-    now = now or datetime.now(astra.THAILAND_TZ)
+    now = now or datetime.now(THAILAND_TZ)
     with god.connection() as db:
         setup(db)
         pending = db.execute(

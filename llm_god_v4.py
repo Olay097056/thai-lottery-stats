@@ -7,7 +7,7 @@ from datetime import datetime
 
 import numpy as np
 
-import astra
+from thai_time import THAILAND_TZ
 import llm_god as god
 from god_v4_genetic import evolve
 
@@ -159,7 +159,7 @@ def report(db):
 
 def forecast(day, clock=None):
     target = god._canonical_target(day)
-    clock = clock or (lambda:datetime.now(astra.THAILAND_TZ))
+    clock = clock or (lambda:datetime.now(THAILAND_TZ))
     with god.connection() as db:
         setup(db)
         def read():
@@ -188,7 +188,7 @@ def forecast(day, clock=None):
 
 def settle(results, now=None):
     """Consume only registered dates from the existing cache-update event."""
-    now = now or datetime.now(astra.THAILAND_TZ)
+    now = now or datetime.now(THAILAND_TZ)
     with god.connection() as db:
         setup(db)
         for day,raw in db.execute('SELECT day,forecast FROM god_v4 WHERE result IS NULL').fetchall():

@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
-import astra
+import draw_history
 import llm_god as god
 import llm_god_v3 as v3
 import llm_god_v4 as v4
@@ -21,11 +21,11 @@ class Oracle(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         for m in (patch.object(god,'DB',Path(tmp.name)/'test.db'),
-                  patch.object(astra,'load_existing_astra_history',side_effect=AssertionError('cache')),
+                  patch.object(draw_history,'load_existing_history',side_effect=AssertionError('cache')),
                   patch.object(god,'_call_model',side_effect=AssertionError('provider'))):
             m.start()
             self.addCleanup(m.stop)
-        self.now = datetime(2031,1,1,12,tzinfo=astra.THAILAND_TZ)
+        self.now = datetime(2031,1,1,12,tzinfo=draw_history.THAILAND_TZ)
         self.day = '2031-01-01'
 
     def test_worlds(self):
@@ -102,7 +102,7 @@ class Oracle(unittest.TestCase):
         self.assertEqual(second['comparison']['wins'],dict(v2=1,v3=0,v4=0,v5=1,control=0))
 
     def test_event(self):
-        now = datetime.now(astra.THAILAND_TZ)-timedelta(days=7)
+        now = datetime.now(draw_history.THAILAND_TZ)-timedelta(days=7)
         day = (now.date()+timedelta(days=1)).isoformat()
         v.forecast(day,lambda:now)
         hist = [dict(date=day,prize1='000123')]
@@ -142,7 +142,7 @@ class Oracle(unittest.TestCase):
         from fastapi.testclient import TestClient
         client = TestClient(app)
         self.addCleanup(client.close)
-        day = (datetime.now(astra.THAILAND_TZ).date()+timedelta(days=5)).isoformat()
+        day = (datetime.now(draw_history.THAILAND_TZ).date()+timedelta(days=5)).isoformat()
         payload = client.get('/api/llm-god/v5',params={'date':day}).json()
         self.assertEqual(payload['simulation']['worlds'],10000)
         self.assertEqual(payload['protocol'],v.VERSION)

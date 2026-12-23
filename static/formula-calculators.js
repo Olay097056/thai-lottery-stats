@@ -446,22 +446,6 @@ function _claudeFormulas(ctx){
   return {d1,d2,d3,d4full,d4two};
 }
 
-// ─── J. เจ้าสัว — bottom2 leg (ISSUE-13) ───────────────────────────────────────
-// Search finalist from the (closed) Group J promotion-gate search: pad2(|BK2 - DSUM|),
-// where BK2 = previous draw's back3_2 and DSUM reuses Group D's _dsumValue. Failed the
-// holdout gate (train +0.72%, validation +1.67%, holdout -0.21%) — ships anyway under
-// ทดลอง per ADR-0003 rather than being deleted. Skips (no fallback) when back3_2 or the
-// target date is missing, unlike Group D which defaults missing digits to 0.
-function _tycoonBottom2Formula(prevRow, nextDay, nextMonth, nextYear2){
-  const bk2raw=String(prevRow?.back3_2??'').trim();
-  if(!bk2raw)return [];
-  if(nextDay==null||nextMonth==null||nextYear2==null||isNaN(nextDay)||isNaN(nextMonth)||isNaN(nextYear2))return [];
-  const pad2=n=>String(((Math.round(n)%100)+100)%100).padStart(2,'0');
-  const BK2=parseInt(bk2raw)||0;
-  const DSUM=_dsumValue(nextDay,nextMonth,nextYear2);
-  return [pad2(Math.abs(BK2-DSUM))];
-}
-
 function _codexDateParts(row, fallbackIso=''){
   if(row?.date){
     const [d,m,y]=String(row.date).split('/').map(Number);
@@ -504,52 +488,6 @@ function _buildPrize1to5Pool(row){
     for(const tok of String(row?.[k]||'').trim().split(/\s+/)){if(/^\d{6}$/.test(tok))pool.push(tok);}
   });
   return pool; // near1+prize2-5 pool; excludes prize1 itself
-}
-
-// ─── HM. Hermes Pool 1-4 — value-weighted digit-position frequency (PRD-hermes-pool-1-4.md) ─
-// Builds the previous draw's prize 1-4 pool as [{num, w}]: prize2 (5 เลข) + prize3 (10 เลข) +
-// prize4 (50 เลข, string คั่น space) = 65 เลข — EXCLUDES near1/prize1/prize5 (เป้าเคร่งครัด
-// รางวัล 1–4 ตามเจ้าของ) โดยแต่ละตัวพกน้ำหนักถ่วงมูลค่าเงินจริง 5:2:1 (200k/80k/40k →
-// W2=1.0, W3=0.4, W4=0.2) — ค่าคงที่ design decision ประกาศล่วงหน้า ไม่ search (ADR-0003)
-// field ว่าง = ข้าม ไม่ padStart กลบ (convention เดียวกับ _buildPrize1to5Pool)
-const HERMES_POOL14_WEIGHTS = { prize2: 1.0, prize3: 0.4, prize4: 0.2 };
-function _buildPrize1to4Pool(row){
-  const pool=[];
-  const W=HERMES_POOL14_WEIGHTS;
-  [['prize2_1','prize2_2','prize2_3','prize2_4','prize2_5',W.prize2],
-   ['prize3_1','prize3_2','prize3_3','prize3_4','prize3_5','prize3_6','prize3_7','prize3_8','prize3_9','prize3_10',W.prize3]
-  ].forEach(cols=>{
-    const w=cols[cols.length-1];
-    cols.slice(0,-1).forEach(k=>{
-      const raw=String(row?.[k]||'').trim();
-      if(!raw)return;
-      const v=raw.padStart(6,'0');
-      if(/^\d{6}$/.test(v))pool.push({num:v,w});
-    });
-  });
-  for(const tok of String(row?.prize4||'').trim().split(/\s+/)){
-    if(/^\d{6}$/.test(tok))pool.push({num:tok,w:W.prize4});
-  }
-  return pool;
-}
-
-// Hermes Pool 1-4 — นับความถี่รายหลัก (ตำแหน่ง 0-5) ถ่วงน้ำหนักตามมูลค่ารางวัลของแต่ละเลขใน
-// pool 1-4 ของงวดก่อนหน้า จัดอันดับ 0-9 ต่อหลัก (tie-break digit น้อยก่อน เหมือน _digitPosFreq)
-// แล้วประกอบ topN ชุดผ่าน _imperialRoundRobin (K=8) — ลายเซ็น Hermes: เน้นสัญญาณจากรางวัลใหญ่
-// (prize2/3) ที่ freq ล้วนแบบ I1 กลบด้วย prize4 50 เลข; ต่างจาก I2/J2 ที่ blend เลขคณิต
-// (Hermes ไม่ใช้เลขคณิต/วันที่เลย — อินพุต = งวดก่อนหน้า 1 งวดเท่านั้น)
-function _hermesPool14Formula(prevRow, topN=10){
-  const pool=_buildPrize1to4Pool(prevRow);
-  if(pool.length===0)return [];
-  const counts=Array.from({length:6},()=>new Array(10).fill(0));
-  for(const e of pool){
-    for(let pos=0;pos<6;pos++)counts[pos][Number(e.num[pos])]+=e.w;
-  }
-  const ranked=counts.map(posCounts=>
-    posCounts.map((count,digit)=>({digit:String(digit),count}))
-      .sort((a,b)=>b.count-a.count || Number(a.digit)-Number(b.digit))
-  );
-  return _imperialRoundRobin(ranked.map(posRanked=>posRanked.map(e=>e.digit)),topN,8);
 }
 
 // Reusable digit-position frequency scorer — counts digit occurrences per
@@ -596,15 +534,6 @@ function _imperialRoundRobin(rankedPerPosition, topN=10, K=8){
   return candidates;
 }
 
-// จักรพรรดิ — จัดอันดับ 10 หลัก (0-9) ต่อตำแหน่งด้วยความถี่ล้วน (จาก _digitPosFreq) แล้วสร้าง
-// topN candidate ตรงผ่าน _imperialRoundRobin (K=8 ต่อหลัก) — ไม่มี cartesian pool อีกต่อไป
-function _imperialFormula(prevRow, topN=10){
-  const pool=_buildPrize1to5Pool(prevRow);
-  if(pool.length===0)return [];
-  const ranked=_digitPosFreq(pool);
-  if(!ranked)return [];
-  return _imperialRoundRobin(ranked.map(posRanked=>posRanked.map(e=>e.digit)),topN,8);
-}
 
 // จักรพรรดิทองคำ (ISSUE-7, ปรับ round 2) — เดิมผสม 80% freqScore + 20% ความใกล้เคียงเลขคณิต
 // ของ "ทั้งชุด 6 หลัก" ซึ่งใช้ไม่ได้กับสถาปัตยกรรม round-robin ที่สร้างทีละหลักอิสระต่อกัน —
@@ -812,167 +741,6 @@ function _codexCards(rows, targetIso){
   ];
 }
 
-// ─── I. จักรพรรดิ — digit-position frequency จาก pool รางวัล 1-5 ของงวดก่อนหน้าเดียว ───
-function _imperialCards(prevRow,nextDay,nextMonth,nextYear2){
-  const numRow=nums=>`<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">${nums.map(n=>`<span style="font-family:'IBM Plex Mono',monospace;font-size:.92rem;background:rgba(192,132,252,.10);border:1px solid #c084fc66;color:var(--text);padding:3px 9px;border-radius:6px;font-weight:700">${n}</span>`).join('')}</div>`;
-  const cards=[];
-  const preds=_imperialFormula(prevRow,10);
-  if(preds.length){
-    cards.push(_mkFormulaCard(
-      'I1 จักรพรรดิ · เลขเต็ม6หลัก','I. จักรพรรดิ',
-      ['นับความถี่เลขแต่ละหลัก (1-6) จาก pool รางวัลที่ 1-5 ของงวดก่อนหน้าเดียว (near1+prize2-5, ~168 เลข)',
-       'เลือกเลข 2 อันดับแรกต่อหลัก แล้วผสมข้ามหลักแบบ cartesian คัดคะแนนรวมสูงสุด',
-       `เกณฑ์ถูก (backtest): เลขตรงกับตัวใดตัวหนึ่งใน pool รางวัล 1-5 ของงวดนั้น (${preds.length} ชุด)`],
-      [],numRow(preds)
-    ));
-  }
-  return cards;
-}
-
-// ─── HM. Hermes Pool 1-4 — การ์ดอธิบายวิธีคิด (tab สูตรคำนวณ) ───────────────────
-// เจ้าของต้องการเห็นวิธีคำนวณสูตรที่คิดค้นใหม่: pool 1-4 (65 เลข) → ถ่วงน้ำหนักมูลค่าเงิน 5:2:1
-// → จัดอันดับรายหลัก → ประกอบ 10 ชุด round-robin (K=8) — data-group="HM" ต้องตรงกับ
-// _formulaGroupKey (ไม่งั้นไปปนกลุ่ม A)
-function _hermesCards(prevRow){
-  const numRow=nums=>`<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">${nums.map(n=>`<span style="font-family:'IBM Plex Mono',monospace;font-size:.92rem;background:rgba(45,212,191,.10);border:1px solid #2dd4bf66;color:var(--text);padding:3px 9px;border-radius:6px;font-weight:700">${n}</span>`).join('')}</div>`;
-  const cards=[];
-  const hm=_hermesPool14Formula(prevRow,10);
-  if(hm.length)cards.push(_mkFormulaCard(
-    'HM · Hermes Pool 1-4','HM · Hermes Pool 1-4',
-    ['รวม pool รางวัลที่ 2/3/4 ของงวดก่อนหน้าเดียว (65 เลข — ไม่รวมที่ 1/ข้างเคียง/ที่ 5 เพราะเป้าเคร่งครัดรางวัล 1–4)',
-     'นับความถี่รายหลัก (ตำแหน่ง 1-6) ถ่วงน้ำหนักตามมูลค่าเงินรางวัล: ที่2 ×1.0 · ที่3 ×0.4 · ที่4 ×0.2 (สัดส่วน 5:2:1 ตามเงินจริง 200k/80k/40k — กัน prize4 จำนวน 50 เลขกลบสัญญาณรางวัลใหญ่)',
-     'จัดอันดับเลข 0-9 ต่อหลัก แล้วประกอบ 10 ชุดแบบ round-robin (K=8 หลักไม่ซ้ำต่อตำแหน่ง)',
-     `เกณฑ์ถูก (backtest): เลขตรงกับตัวใดตัวหนึ่งใน pool รางวัล 1-4 ของงวดนั้น (${hm.length} ชุด · 66/10⁶)`,'ข้อจำกัด: 10 ชุด × 66/1,000,000 × 458 งวด ≈ 0.30 hit โดยบังเอิญภายใต้การสุ่ม — เป็นค่าคาดหมาย ไม่ใช่ผล backtest'],
-    [],numRow(hm),
-    'ทดลอง'
-  ));
-  return cards;
-}
-
-// ─── RLL. Reinforcement Learn LLM — หนึ่งการเรียก LLM ต่องวด ──────────────────
-// ticket 05/06: reward = จำนวนหลักที่ตรงของชุดที่ใกล้ที่สุด ไม่ใช่เงินรางวัล; การ์ดห้าขั้นตามดีไซน์
-// (arm → prompt/โมเดล → เลข → ผลเทียบค่าสุ่ม → ข้อจำกัด) และไม่พิมพ์ edge ใด ๆ
-// Evidence strip for the offline hypothesis search (ADR-0010). The numbers are a frozen research
-// result served by /api/rll/research, not a live measurement: they never change between draws, and
-// an unreachable endpoint must degrade to nothing rather than to a blank card.
-const _rllEvidence=Object.seal({cache:'',loaded:false});
-async function _rllEvidenceHtml(){
-  if(_rllEvidence.loaded)return _rllEvidence.cache;
-  _rllEvidence.loaded=true;
-  try{
-    const res=await api('rll/research',{suppressNetworkToast:true,suppressSpinnerAnnouncement:true});
-    if(!res?.ok||!res.available)return _rllEvidence.cache='';
-    // Number(null) is 0, so an absent field would render as a real measurement — reject it first.
-    const num=v=>(v===null||v===undefined||v===''||typeof v==='boolean')?NaN:Number(v);
-    const z=num(res.best?.z);
-    const gate=num(res.gate);
-    const p=num(res.p_value);
-    if(!Number.isFinite(z)||!Number.isFinite(gate)||!Number.isFinite(p))return _rllEvidence.cache='';
-    const protocol=/^[a-z0-9.\-]+$/i.test(String(res.protocol||''))?String(res.protocol):'';
-    const state=res.alert?'alert':'null';
-    const note=state==='alert'
-      ?'มีสมมติฐานผ่านเกณฑ์ — ต้องตรวจสอบก่อนใช้'
-      :'ไม่พบอะไรเหนือความบังเอิญ · holdout ไม่ถูกแตะ';
-    const facts=[
-      ['สมมติฐานที่ทดสอบ',String(Number(res.hypotheses)||0)],
-      ['งวดที่ใช้ตัดสิน',String(Number(res.usable_draws)||0)],
-      ['ผลดีที่สุด (z)',(z>=0?'+':'')+z.toFixed(2)],
-      ['เกณฑ์ตรวจจับ (z)',gate.toFixed(2)],
-      ['p-value',p.toFixed(3)]
-    ];
-    return _rllEvidence.cache=
-      `<div class="rll-evidence" data-rll-evidence="${protocol}" data-state="${state}">`
-      +'<p class="rll-evidence-head">หลักฐานจากการค้นหาสมมติฐาน</p>'
-      +'<ul class="rll-evidence-facts">'
-      +facts.map(([k,v])=>`<li><span class="rll-k">${k}</span><span class="rll-v">${v}</span></li>`).join('')
-      +'</ul>'
-      +`<p class="rll-evidence-note">${note}</p>`
-      +'</div>';
-  }catch(e){
-    return _rllEvidence.cache='';
-  }
-}
-
-// Exact chance distribution of the shaped reward for ONE candidate set.
-// r = max matched positions, so its mean is a property of the five tickets' digit layout, not of a
-// prediction: five tickets holding five distinct digits in a position can gain at most one hit there
-// (and gain it with p = 0.5), which is exactly what maximises E[r]. Per-candidate match counts live
-// in a mixed-radix index (base 7, saturating at 6), so the DP is 6 positions x 7^k states.
-// The 1.495846 figure the docs quote is the null for five INDEPENDENT tickets; comparing a set whose
-// tickets never share a digit against it credited the formula with ~+5% that came from the layout.
-function _rllChanceForSet(numbers){
-  const set=(numbers||[]).map(String).filter(n=>/^[0-9]{6}$/.test(n));
-  const k=set.length;
-  if(k<1||k>6)return null;
-  const RADIX=7,size=Math.pow(RADIX,k);
-  const stride=Array.from({length:k},(_,i)=>Math.pow(RADIX,i));
-  let cur=new Float64Array(size),nxt=new Float64Array(size);
-  cur[0]=1;
-  for(let pos=0;pos<6;pos++){
-    nxt.fill(0);
-    const digits=set.map(n=>n[pos]);
-    for(let d=0;d<10;d++){
-      const hit=digits.map(x=>x===String(d));
-      for(let s=0;s<size;s++){
-        const p=cur[s];
-        if(p===0)continue;
-        let ns=s;
-        for(let j=0;j<k;j++){
-          if(!hit[j])continue;
-          if(Math.floor(ns/stride[j])%RADIX<RADIX-1)ns+=stride[j];
-        }
-        nxt[ns]+=p*0.1;
-      }
-    }
-    const t=cur;cur=nxt;nxt=t;
-  }
-  const pmf=new Array(7).fill(0);
-  for(let s=0;s<size;s++){
-    const p=cur[s];
-    if(p===0)continue;
-    let m=0;
-    for(let j=0;j<k;j++)m=Math.max(m,Math.floor(s/stride[j])%RADIX);
-    pmf[m]+=p;
-  }
-  const mean=pmf.reduce((a,p,i)=>a+i*p,0);
-  const sd=Math.sqrt(pmf.reduce((a,p,i)=>a+p*(i-mean)**2,0));
-  return {mean,sd,pZero:pmf[0]};
-}
-
-function _rllCards(response){
-  const row=nums=>`<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">${nums.map(n=>`<span style="font-family:'IBM Plex Mono',monospace;font-size:.92rem;background:rgba(244,114,182,.10);border:1px solid #f472b666;color:var(--text);padding:3px 9px;border-radius:6px;font-weight:700">${n}</span>`).join('')}</div>`;
-  // arm_state_now is derived at read time (the stored payload keeps arm_state_before, the snapshot from
-  // forecast time, so the record stays auditable). Without it a resolved draw would still read "played 0".
-  const live=(response.arm_state_now||{})[response.arm];
-  const state=live||(response.arm_state_before||{})[response.arm]||{n:0,sum_r:0};
-  const n=Number(state.n)||0;
-  const observed=n?Number(state.sum_r)/n:null;
-  const reward=response.reward&&Number.isFinite(Number(response.reward.r))?response.reward:null;
-  const rewardLine=reward
-    ?`ผลของงวดนี้: r = ${reward.r} (เทียบชุดที่เก็บไว้กับรางวัลที่ 1 จริง)${reward.payout?' · ถูกเงินรางวัล':' · ไม่ถูกรางวัล'}`
-    :'ผลของงวดนี้: ยังไม่ออกผล — ระบบให้คะแนนเองเมื่อผลเข้ามาในแคช (ไม่มีการเดาผล)';
-  // Compare the arm against the chance mean of the tickets it actually returned, and say which
-  // number is which. A null here means the payload carried no usable tickets, so the line vanishes
-  // rather than printing a 0 that would read as a measured chance.
-  const chance=_rllChanceForSet(response.numbers);
-  const chanceLine=chance
-    ?`ค่าสุ่มของชุดนี้ ${chance.mean.toFixed(4)} ต่องวด — คำนวณจากห้าชุดที่ได้จริง (ไม่ใช่ 1.496 ของห้าชุดอิสระ) · ไม่ตรงหลักเลย ${(chance.pZero*100).toFixed(2)}%`
-    :'ค่าสุ่มของชุดนี้คำนวณไม่ได้ (ไม่มีเลขครบห้าชุดในคำตอบนี้)';
-  return _mkFormulaCard(
-    'RLL · Reinforcement Learn LLM','RLL · Reinforcement Learn LLM',
-    [`arm ที่ถูกเลือก: ${response.arm} · เล่นมาแล้ว ${n} งวด · reward = จำนวนหลักที่ตรงของชุดที่ใกล้ที่สุด (0–6)`,
-     `prompt hash ${String(response.prompt_sha256||'').slice(0,16)}… · โมเดล ${response.model||'—'} · อุณหภูมิ 0 และไม่ใช้ seed (ผู้ให้บริการไม่รับประกันซ้ำ)`,
-     chanceLine,
-     rewardLine,
-     `ค่าเฉลี่ยของ arm นี้ ${observed==null?'—':observed.toFixed(3)} เทียบกับค่าสุ่มของชุดตัวเอง${chance?` (${chance.mean.toFixed(3)})`:''} · ช่วงปกติ 1–3 หลัก`,
-     'reward นี้มีเพดาน 1.5746 ต่องวด (+5.3% จาก 1.496) เพราะชุดที่แต่ละหลักไม่มีเลขซ้ำกันได้เปรียบจากรูปทรง ไม่ใช่จากการทำนาย — โอกาสถูกเงินรางวัลยังเป็น 5 ในล้านเท่าเดิม',
-     'ยังไม่มีหลักฐานว่าสูตรนี้ดีกว่าการสุ่ม · แม้แต่ lift เต็มเพดาน (+5.3%) ยังต้องใช้ราว 7,500 งวด (~310 ปี) · +25%/+50% ของ 1.496 สูงกว่าเพดาน จึงเป็นไปไม่ได้',
-     'ทุกใบมี EV เท่ากัน (ประมาณ −40% ต่อใบ) — สูตรไม่เปลี่ยน EV',
-     'หนึ่งการเรียกต่องวด · บันทึกผลครั้งแรกแล้วไม่คำนวณซ้ำ (ไม่มีปุ่มสุ่มใหม่)'],
-    [], row(response.numbers||[]),
-    'ทดลอง'
-  );
-}
 
 // ─── LLM GOD. 5 ชุด ครอบคลุม pool 1-5 · 4 ขั้นตอนต่องวด ───────────────────────
 // The field is pool6: a ticket wins something when it matches ANY of the 168 numbers across prizes 1-5.
@@ -1328,29 +1096,6 @@ function _llmGodCards(response){
   );
 }
 
-// เจ้าสัว pool6 leg (ISSUE-15) — reuses จักรพรรดิทองคำ's per-position blend structure
-// (0.8×freq + 0.2×closeness-to-target, per digit position, via _imperialRoundRobin) but
-// keyed to Group J's own arithmetic atom (|BK2 − DSUM|, ISSUE-13) instead of Group D's,
-// so it doesn't collapse to จักรพรรดิ/จักรพรรดิทองคำ's exact candidates for the same draw.
-// Permanently ทดลอง per ADR-0003 — no gate applies, this leg exists for J's field-type
-// coverage (mirroring จักรพรรดิ's bottom2+pool6 shape), not a claim of statistical edge.
-// ─── J. เจ้าสัว — bottom2 leg (ISSUE-13), ทดลอง badge ────────────────────────
-function _tycoonCards(prevRow,nextDay,nextMonth,nextYear2){
-  const numRow=nums=>`<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">${nums.map(n=>`<span style="font-family:'IBM Plex Mono',monospace;font-size:.92rem;background:rgba(16,185,129,.10);border:1px solid #10b98166;color:var(--text);padding:3px 9px;border-radius:6px;font-weight:700">${n}</span>`).join('')}</div>`;
-  const cards=[];
-  const preds=_tycoonBottom2Formula(prevRow,nextDay,nextMonth,nextYear2);
-  if(preds.length){
-    cards.push(_mkFormulaCard(
-      'J1 เจ้าสัว · ท้าย2','J. เจ้าสัว',
-      ['สูตรจากการค้นหาระบบ (arithmetic search) เหนือครอบครัวสูตรที่ประกาศไว้ล่วงหน้า ไม่ใช่ภูมิปัญญาพื้นบ้าน',
-       'pad2(|ท้าย3ชุด2งวดก่อน − (วัน+เดือน+ปี พ.ศ.2หลัก ของงวดถัดไป)|) — DSUM ใช้สูตรเดียวกับกลุ่ม D',
-       'ผ่าน train/validation แต่ไม่ผ่าน holdout (เกณฑ์ล่าสุด: train +0.72% validation +1.67% holdout −0.21%) จึงติดป้ายทดลองตาม ADR-0003 — ยังคงร่วมคำนวณ Picks/เลขแนะนำเต็มรูปแบบ'],
-      [],numRow(preds),'ทดลอง'
-    ));
-  }
-  return cards;
-}
-
 function _formulaEmptyStateHtml(message){
   const state=document.createElement('div');
   state.className='formula-tab-empty';
@@ -1384,10 +1129,6 @@ function runAllFormulas(options={}){
 }
 
 async function _runAllFormulas({userInitiated=false}={}){
-  if(LotteryUiState.formula.activeTab==='ASTRA'){
-    if(!userInitiated||LotteryUiState.formula.autoFillPending)return false;
-    return loadSelectedAstraFormula({recompute:true});
-  }
   if(LotteryUiState.formula.sourceStale){
     if(typeof toast==='function')toast('ผลสูตรใช้ข้อมูลก่อนรีเฟรช · โหลดข้อมูลล่าสุดก่อนคำนวณ','error');
     return false;
@@ -1405,9 +1146,7 @@ async function _runAllFormulas({userInitiated=false}={}){
   window._formulaCalculationPending=true;
   LotteryUiState.formula.hasRun=false;
   syncFormulaSnapshotButton();
-  setFormulaLoading('ขั้น 1/4 · กำลังคำนวณสูตรพื้นฐานจากข้อมูลอ้างอิง...');
-  const fanoPanel=document.getElementById('formula-results-FANO');
-  if(fanoPanel)fanoPanel.innerHTML=_formulaEmptyStateHtml('กำลังคำนวณระนาบฟาโนจากประวัติทุกงวดก่อนวันเป้าหมาย...');
+  setFormulaLoading('ขั้น 1/2 · กำลังคำนวณสูตรพื้นฐานจากข้อมูลอ้างอิง...');
   const prize1=_fv('f-prize1').padStart(6,'0');
   const top3=_fv('f-top3').padStart(3,'0');
   const bottom2=_fv('f-bottom2').padStart(2,'0');
@@ -1678,108 +1417,6 @@ async function _runAllFormulas({userInitiated=false}={}){
   const patternCards=_patternLinkCards({prize1,top3,bottom2,front3_1:front31,front3_2:front32,back3_1:back31,back3_2:back32},predDateStr);
   const thepCards=_maenKhanThepCards({p6:prize1,t3:top3,b2:bottom2,f31:front31,f32:front32,bk1:back31,bk2:back32});
   const misterCCards=_misterCCards({p6:prize1,t3:top3,b2:bottom2,f31:front31,bk1:back31,bk2:back32});
-  const imperialPrevRow=_codexHistoryForTarget(predDateStr)[0]||null;
-  const imperialCards=imperialPrevRow?_imperialCards(imperialPrevRow,nextDay,nextMonth,nextYear2):[];
-  const tycoonCards=imperialPrevRow?_tycoonCards(imperialPrevRow,nextDay,nextMonth,nextYear2):[];
-  const hermesCards=imperialPrevRow?_hermesCards(imperialPrevRow):[];
-
-  // Fano is an isolated, read-only diversification hypothesis; it is not a consensus pick.
-  let fanoCards=0;
-  let fanoHtml='';
-  let fanoResult=null;
-  let fanoV5Result=null;
-  try{
-    setFormulaLoading('ขั้น 2/4 · ตรวจสูตรพื้นฐานแล้ว กำลังคำนวณระนาบฟาโน v4...');
-    const response=await api(`fano/formula?date=${encodeURIComponent(predDateStr)}`,{suppressNetworkToast:true,suppressSpinnerAnnouncement:true});
-    if(calculationId!==window._formulaCalculationRequestId)return false;
-    const targetMatches=_formulaResponseTargetMatches(response,predDateStr);
-    if(!response?.ok||!_formulaResponseHasValidCandidates(response)||!targetMatches){
-      const message=response?.ok&&!targetMatches?'ผลระนาบฟาโนไม่ตรงกับงวดที่เลือก กรุณาคำนวณงวดนี้ใหม่':response?.detail||response?.error||'คำนวณระนาบฟาโนไม่สำเร็จ ตรวจสอบประวัติหรือการเชื่อมต่อแล้วลองใหม่';
-      fanoHtml=_formulaEmptyStateHtml(message);
-    }else{
-      fanoResult=response;
-      const settings=response.settings||{};
-      const pairCoverage=(settings.position_pair_coverage||[]).map(item=>
-        `${item.positions.join('–')}: ${item.covered_patterns}`
-      ).join(' · ');
-      const firstDate=settings.training_start_date||'ไม่ทราบ';
-      const lastDate=settings.training_cutoff_date||'ไม่ทราบ';
-      const note=`ทดลอง · ใช้ ${settings.valid_draws} งวด · ปรับทั้งพอร์ต 5 เลขด้วยน้ำหนักคู่ย้อนหลัง`;
-      const card=_mkFormulaCard('ระนาบฟาโน v4 · Variable Neighborhood Cover','FANO. สูตรรางวัลที่ 1',[
-        `งวดเป้าหมาย ${response.target_date} · ประวัติครอบคลุม ${firstDate} ถึง ${lastDate}`,
-        `ใช้รางวัลที่ 1 ที่ถูกต้อง ${settings.valid_draws} งวด จากทุกงวดที่เข้าถึงได้ก่อนวันเป้าหมาย`,
-        `คำนวณน้ำหนักจากคู่ตำแหน่งทั้ง 15 คู่ ใช้ครบทุกเลข 0–9 และ smoothing α=${settings.pair_smoothing_alpha}`,
-        `เริ่มจากพอร์ต self-seed ที่สร้างเองแบบ greedy pair-cover (tie-break จาก fingerprint ประวัติ) ขัดเกลาด้วย coordinate ascent แล้วค้นหาซ้ำ ${settings.optimizer_restarts} รอบ · รอบละ ${settings.optimizer_proposals_per_restart} การลอง ทั้งเปลี่ยนบางหลัก/ทั้งเลข · รับการเปลี่ยนแปลงที่ดีขึ้นหรือบางครั้งยอมรับคะแนนลดเพื่อหนีจุดตัน`,
-        `ขัดเกลาด้วย coordinate ascent หลังค้นหา · คะแนนฐาน seed ${Number(settings.optimizer_base_score||0).toFixed(4)} · คะแนนใหม่ ${Number(settings.weighted_pair_coverage_score||0).toFixed(4)} · เว้นระยะอย่างน้อย ${settings.minimum_pairwise_hamming_distance} หลัก`,
-        `คู่น้ำหนักที่ครอบคลุมต่อคู่ตำแหน่ง: ${pairCoverage}`,
-        `คะแนน weighted pair coverage รวม ${Number(settings.weighted_pair_coverage_score||0).toFixed(4)} · ผลดีที่สุดจาก ${settings.optimized_start||'—'}`,
-        'นี่คือการประยุกต์หลักคิดการครอบคลุมคู่กับเลข 6 หลักแบบมีตำแหน่ง ไม่ใช่ชุดตั๋ว 27 ใบ UK Lotto'
-      ],response.numbers,note,'ทดลอง');
-      fanoHtml+=card;
-      fanoCards++;
-    }
-  }catch(e){
-    fanoHtml+=_formulaEmptyStateHtml('คำนวณระนาบฟาโน v4 ไม่สำเร็จ ตรวจสอบประวัติหรือการเชื่อมต่อแล้วลองใหม่');
-  }
-  try{
-    setFormulaLoading('ขั้น 3/4 · ตรวจระนาบฟาโน v4 แล้ว กำลังคำนวณ v5...');
-    const response=await api(`fano/formula?date=${encodeURIComponent(predDateStr)}&version=fano-v5-adaptive-rank-codebook`,{suppressNetworkToast:true,suppressSpinnerAnnouncement:true});
-    if(calculationId!==window._formulaCalculationRequestId)return false;
-    const targetMatches=_formulaResponseTargetMatches(response,predDateStr);
-    if(!response?.ok||!_formulaResponseHasValidCandidates(response)||!targetMatches){
-      const message=response?.ok&&!targetMatches?'ผลระนาบฟาโน v5 ไม่ตรงกับงวดที่เลือก กรุณาคำนวณงวดนี้ใหม่':response?.detail||response?.error||'คำนวณระนาบฟาโน v5 ไม่สำเร็จ ตรวจสอบประวัติหรือการเชื่อมต่อแล้วลองใหม่';
-      fanoHtml+=_formulaEmptyStateHtml(message);
-    }else{
-      fanoV5Result=response;
-      const settings=response.settings||{};
-      const choices=(settings.position_choices||[]).map(item=>
-        `หลัก ${item.position}: ${item.signal} เลือกอันดับ ${item.rank_pair.join(' และ ')} (${item.digits.join('/')} )`
-      ).join(' · ');
-      const origin=settings.retrospective_selection||{};
-      const firstDate=settings.training_start_date||'ไม่ทราบ';
-      const lastDate=settings.training_cutoff_date||'ไม่ทราบ';
-      const note='ทดลอง · config คัดแบบ post-hoc จากผล 759 งวดเดียวกัน ไม่ใช่ผลยืนยันอิสระ';
-      const card=_mkFormulaCard('ระนาบฟาโน v5 · Adaptive Rank Codebook · post-hoc','FANO. สูตรรางวัลที่ 1',[ 
-        `งวดเป้าหมาย ${response.target_date} · ประวัติครอบคลุม ${firstDate} ถึง ${lastDate}`,
-        `ใช้รางวัลที่ 1 ที่ถูกต้อง ${settings.valid_draws} งวด จากทุกงวดที่เข้าถึงได้ก่อนวันเป้าหมาย`,
-        `สัญญาณรายหลัก: ${choices}`,
-        `สร้าง codebook จากระนาบฟาโน 7 จุด/7 เส้น · เว้นเส้น ${settings.punctured_line} · ตัดจุด ${settings.omitted_points?.join(' และ ')} · เหลือ ${settings.candidate_count} ชุด`,
-        `การค้นหาต้นทางคัด 1 ใน ${Number(origin.selected_from_variants||0).toLocaleString()} แบบ จากผลย้อนหลัง ${origin.discovery_target_draws||0} งวด ได้ ${origin.discovery_hits||0} hit (${Number(origin.discovery_hit_rate_percent||0).toFixed(4)}%)`,
-        'ผลย้อนหลังข้างต้นถูกใช้เลือก config เดียวกัน จึงเป็น post-hoc และไม่ใช่การทดสอบอิสระ · แสดงแยกจาก Picks',
-        'Fano-inspired สำหรับเลขหกหลักไทย ไม่ใช่ชุดตั๋ว UK Lotto 27 ใบ'
-      ],response.numbers,note,'ทดลอง');
-      fanoHtml+=card;
-      fanoCards++;
-    }
-  }catch(e){
-    fanoHtml+=_formulaEmptyStateHtml('คำนวณระนาบฟาโน v5 ไม่สำเร็จ ตรวจสอบประวัติหรือการเชื่อมต่อแล้วลองใหม่');
-  }
-  // RLL: an isolated hypothesis with one live LLM call per draw. It renders beside the formula
-  // families and never feeds Mix; the record is stored server-side and never recomputed.
-  let rllCards=0;
-  let rllHtml='';
-  try{
-    const response=await api(`rll/formula?date=${encodeURIComponent(predDateStr)}`,{suppressNetworkToast:true,suppressSpinnerAnnouncement:true});
-    if(calculationId!==window._formulaCalculationRequestId)return false;
-    const targetMatches=_formulaResponseTargetMatches(response,predDateStr);
-    const numbersOk=Array.isArray(response?.numbers)&&response.numbers.length===5&&response.numbers.every(n=>/^[0-9]{6}$/.test(String(n)));
-    if(!response?.ok||response.status==='unavailable'||!numbersOk||!targetMatches){
-      // A missing route answers {detail:"Not Found"} in English; never show that raw to a user.
-      const detail=String(response?.detail||'');
-      const thaiDetail=/[฀-๿]/.test(detail)?detail:'';
-      const message=response?.status==='unavailable'
-        ?'งวดนี้ไม่มีเลข (โมเดลไม่ตอบ) — ไม่มีการเติมเลขสำรอง'
-        :response?.ok&&!targetMatches?'ผล RLL ไม่ตรงกับงวดที่เลือก กรุณาคำนวณงวดนี้ใหม่'
-        :thaiDetail||'เชื่อมต่อ endpoint RLL ไม่ได้ — ถ้าเพิ่งอัปเดตโค้ด ให้รีสตาร์ทเซิร์ฟเวอร์แล้วลองใหม่';
-      rllHtml=_formulaEmptyStateHtml(message);
-    }else{
-      const card=_rllCards(response);
-      if(card){rllHtml+=card;rllCards++;}
-      rllHtml+=await _rllEvidenceHtml();
-    }
-  }catch(e){
-    rllHtml+=_formulaEmptyStateHtml('คำนวณ RLL ไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองใหม่');
-  }
   // LLM GOD: one visible V10 forecast per draw, computed ahead of the page. Older v4-v9 calls and the
   // formula endpoint stay as background writers only, so they are awaited even when earlier steps fail and
   // are never rendered as old cards here. Pending, running, unavailable and validation errors each get their
@@ -1906,12 +1543,9 @@ async function _runAllFormulas({userInitiated=false}={}){
   const groupG=grouped.G.join('');
   const groupH=grouped.H.join('');
   const groupF=codexCards.concat(patternCards).join('');
-  const groupI=imperialCards.join('');
-  const groupJ=tycoonCards.join('');
-  const groupHM=hermesCards.join('');
-  const groupAll=cards.concat(codexCards,patternCards,thepCards,misterCCards,eCards,imperialCards,tycoonCards,hermesCards,fanoHtml,rllHtml,llmGodHtml).join('');
-  setFormulaLoading('ขั้น 4/4 · คำนวณส่วนหลักแล้ว กำลังจัดทำผลรวมและข้อมูลอ้างอิง...');
-  _renderFormulaSummary({grouped,codexCards,patternCards,eCards,imperialCards,tycoonCards,hermesCards,fanoCards,rllCards,llmGodCards,targetDate:predDateStr});
+  const groupAll=cards.concat(codexCards,patternCards,thepCards,misterCCards,eCards,llmGodHtml).join('');
+  setFormulaLoading('ขั้น 2/2 · คำนวณส่วนหลักแล้ว กำลังจัดทำผลรวมและข้อมูลอ้างอิง...');
+  _renderFormulaSummary({grouped,codexCards,patternCards,eCards,llmGodCards,targetDate:predDateStr});
 
   document.getElementById('formula-results-A').innerHTML=_formulaPanelHtml(groupA,'A');
   document.getElementById('formula-results-B').innerHTML=_formulaPanelHtml(groupB,'B');
@@ -1921,50 +1555,12 @@ async function _runAllFormulas({userInitiated=false}={}){
   document.getElementById('formula-results-G').innerHTML=_formulaPanelHtml(groupG,'แม่นขั้นเทพ');
   document.getElementById('formula-results-H').innerHTML=_formulaPanelHtml(groupH,'มิสเตอร์ซี');
   document.getElementById('formula-results-E').innerHTML=_formulaPanelHtml(eCards.join(''),'สายมู');
-  document.getElementById('formula-results-I').innerHTML=_formulaPanelHtml(groupI,'จักรพรรดิ');
-  document.getElementById('formula-results-J').innerHTML=_formulaPanelHtml(groupJ,'เจ้าสัว');
-  document.getElementById('formula-results-HM').innerHTML=_formulaPanelHtml(groupHM,'Hermes Pool 1-4');
-  document.getElementById('formula-results-FANO').innerHTML=_formulaPanelHtml(fanoHtml,'ระนาบฟาโน');
-  document.getElementById('formula-results-RLL').innerHTML=_formulaPanelHtml(rllHtml,'RLL');
   document.getElementById('formula-results-LLMGOD').innerHTML=_formulaPanelHtml(llmGodHtml,'LLM GOD');
   document.getElementById('formula-results-ALL').innerHTML=_formulaPanelHtml(groupAll,'สูตรคำนวณรวม');
   document.getElementById('formula-empty').style.display='none';
   if(typeof buildReportProvenance==='function'){
-    const isFanoReport=LotteryUiState.formula.activeTab==='FANO'&&(fanoResult||fanoV5Result);
-    const reportSettings=isFanoReport?{
-      group:'FANO',
-      formulas:[fanoResult,fanoV5Result].filter(Boolean).map(result=>({
-        formula:result.formula,
-        valid_draws:result.settings.valid_draws,
-        training_start_date:result.settings.training_start_date,
-        training_cutoff_date:result.settings.training_cutoff_date,
-        construction:result.settings.construction,
-        candidate_count:result.settings.candidate_count,
-        position_pair_coverage:result.settings.position_pair_coverage,
-        weighted_pair_coverage_score:result.settings.weighted_pair_coverage_score,
-        optimizer_starts:result.settings.optimizer_starts,
-        optimizer_restarts:result.settings.optimizer_restarts,
-        optimizer_proposals_per_restart:result.settings.optimizer_proposals_per_restart,
-        optimizer_valid_proposals:result.settings.optimizer_valid_proposals,
-        optimizer_accepted_moves:result.settings.optimizer_accepted_moves,
-        optimizer_base_version:result.settings.optimizer_base_version,
-        optimizer_base_score:result.settings.optimizer_base_score,
-        signal_by_position:result.settings.signal_by_position,
-        rank_pairs_by_position:result.settings.rank_pairs_by_position,
-        position_choices:result.settings.position_choices,
-        punctured_line:result.settings.punctured_line,
-        omitted_points:result.settings.omitted_points,
-        retrospective_selection:result.settings.retrospective_selection,
-      })),
-    }:{group:LotteryUiState.formula.activeTab};
-    const reportSource=isFanoReport?{
-      source:'server_existing_cache',
-      history_cutoff:(fanoV5Result||fanoResult).settings.training_cutoff_date,
-      data_version:[
-        fanoResult?.provenance?.history_sha256?`v4 ${fanoResult.provenance.history_sha256}`:'',
-        fanoV5Result?.provenance?.history_sha256?`v5 ${fanoV5Result.provenance.history_sha256}`:'',
-      ].filter(Boolean).join(' · '),
-    }:{
+    const reportSettings={group:LotteryUiState.formula.activeTab};
+    const reportSource={
       source:'loaded_or_manual_inputs',
       input_draw:{prize1,top3,bottom2,front31,front32,back31,back32,drawday,bday,bmon,byear},
       history_cutoff:LotteryReports.latestEligibleDate(LotteryServerData.formula.history,predDateStr),

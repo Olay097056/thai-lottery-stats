@@ -14,7 +14,7 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=Noto+Sans+Thai:wght@300;400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/app.css?v=uifix-20261222">
+<link rel="stylesheet" href="/static/app.css?v=retire-formulas-20261223">
 </head>
 <body>
 
@@ -187,7 +187,6 @@
         <div class="first-prize-badges"><span>5 เลข/วิธี</span><span>รับผลส่งครั้งแรกต่อวิธี/งวด</span></div>
       </div>
       <div class="first-prize-action-grid">
-        <button type="button" class="btn btn-primary" onclick="FirstPrizeFeature.experiment()">คำนวณและล็อก Astra / Sigma / ระนาบฟาโน</button>
         <button type="button" class="btn" onclick="FirstPrizeFeature.formulas()">คำนวณและล็อกสูตรเลขเต็ม + Mix</button>
         <button type="button" class="btn" onclick="FirstPrizeFeature.predict()">ล็อก 5 เลขแรกจากผลทำนายปัจจุบัน</button>
       </div>
@@ -197,9 +196,6 @@
       </div>
       <details class="first-prize-rules">
         <summary>วิธีและกติกาการทดลอง</summary>
-        <p>Astra v1 เทียบ Sigma และทดลองถอดองค์ประกอบ H / D / N / L / B ทีละตัว โดยปรับน้ำหนักที่เหลือให้รวมเป็น 1</p>
-        <p>ชุดทดลองใช้ประวัติที่ถูกต้องทุกงวดก่อนเป้าหมายกับโมเดล Astra/Sigma (อย่างน้อย 20 งวด); สัญญาณ H/D ของ Sigma ยังใช้หน้าต่าง 24 งวดตามแบบ ข้อมูลเก่าอาจปนหลายยุค จึงต้องรอผลอนาคตประเมิน</p>
-        <p>ระนาบฟาโน · สมมติฐาน: ทดลองจัดชุดเลขจากประวัติก่อนงวด โดยยังไม่มีหลักฐานว่าได้เปรียบการสุ่ม · สูตรฟาโนในแอปไม่ได้ใช้ชุดตั๋ว 27 ใบตามภาพ และการครอบคลุมของ UK Lotto 6/59 ไม่รับประกันรางวัลที่ 1 ของไทย</p>
         <p>ใช้ผลส่งครั้งแรกของแต่ละวิธีและงวด · ทุกวิธีเป็นการทดลอง ไม่มีการเลื่อนสถานะอัตโนมัติ · คะแนนจัดอันดับและเสียงโหวตไม่ใช่ความน่าจะเป็นชนะ</p>
       </details>
       <p id="first-prize-status" role="status" aria-live="polite">ยังไม่ได้อ่านหรือคำนวณทะเบียน</p>
@@ -211,8 +207,6 @@
     <div class="prediction-method-grid">
       <button type="button" onclick="choosePredictionMethod('predict')"><strong>ทำนายสถิติ</strong><span>จัดอันดับด้วยหลายสัญญาณ เลือกจำนวนเลขและรูปแบบการคัดได้</span></button>
       <button type="button" onclick="choosePredictionMethod('formula')"><strong>สูตรคำนวณ</strong><span>ดูผลจากกลุ่มสูตร และเปรียบเทียบวิธีคำนวณของแต่ละกลุ่ม</span></button>
-      <button type="button" onclick="choosePredictionMethod('astra-v1')"><strong>Astra v1 · ทดลอง</strong><span>จัดอันดับแยก 7 หมวดด้วยความถี่รายหลักและคู่เลขติดกัน</span></button>
-      <button type="button" onclick="choosePredictionMethod('astra-sigma')"><strong>Astra-Σ · ทดลอง</strong><span>ผสมสัญญาณสถิติและตัวเลขเชิงความเชื่อ อ่านคะแนนภายในหมวด</span></button>
       <button type="button" onclick="choosePredictionMethod('decision')"><strong>สรุปงวดนี้</strong><span>รวมผลและแหล่งที่สนับสนุนเลข พร้อมบันทึกสรุปแรกของงวด</span></button>
       <button type="button" onclick="choosePredictionMethod('mix')"><strong>Mix</strong><span>ผสมเสียงโหวตรายหลักจากกลุ่มสูตรเป็นเลข 6 หลัก</span></button>
     </div>
@@ -384,7 +378,7 @@
 
   <!-- Tab panel: สูตรคำนวณ -->
   <div id="pred-main-tab-formula" class="pred-main-tab-panel" style="display:none" hidden>
-  <div id="formula-report-origin" class="report-origin" role="status" aria-live="polite">ยังไม่มีผลคำนวณปัจจุบัน · Astra มีสถานะและแหล่งข้อมูลในรายงานของตัวเอง</div>
+  <div id="formula-report-origin" class="report-origin" role="status" aria-live="polite">ยังไม่มีผลคำนวณปัจจุบัน</div>
 
   <!-- ข้อมูลงวดก่อน -->
   <div class="card formula-input-panel">
@@ -438,7 +432,6 @@
         <input type="number" id="f-byear" aria-label="วันเกิด (ปี พ.ศ.)" title="วันเกิด (ปี พ.ศ.)" placeholder="ปี พ.ศ." min="2480" max="2580">
       </div>
     </details>
-    <p class="astra-input-hint">Astra ใช้ประวัติเดิมจากแคชในเครื่อง · เลือกรุ่นสูตรด้านล่าง แล้วคำนวณงวดหลักที่เลือก</p>
     <div class="formula-actions">
       <div class="formula-primary-actions">
         <button id="f-run-formulas" class="btn btn-primary" onclick="runAllFormulas({userInitiated:true})">⚡ คำนวณทุกสูตร</button>
@@ -490,21 +483,8 @@
       <option value="G">G · แม่นขั้นเทพ</option>
       <option value="H">H · มิสเตอร์ซี</option>
       <option value="E">E · สายมู/ความเชื่อ</option>
-      <option value="I">I · จักรพรรดิ</option>
-      <option value="J">J · เจ้าสัว (ทดลอง)</option>
-      <option value="HM">HM · Hermes Pool 1-4 (ทดลอง)</option>
-      <option value="ASTRA">Astra · ทดลอง</option>
-      <option value="FANO">ระนาบฟาโน v4 + v5 · ทดลอง</option>
-      <option value="RLL">RLL · Reinforcement Learn LLM (ทดลอง)</option>
       <option value="LLMGOD">LLM GOD · V10 (ทดลอง)</option>
     </select>
-    <label id="astra-version-control" class="astra-version-control" for="astra-version-select" hidden>
-      <span>รุ่น Astra</span>
-      <select id="astra-version-select" aria-label="เลือกรุ่นสูตร Astra" onchange="selectAstraVersion(this.value)">
-        <option value="astra-v1" selected>Astra v1 · ทดลอง</option>
-        <option value="astra-sigma">Astra-Σ · ทดลอง v0.1</option>
-      </select>
-    </label>
     <button type="button" id="ftab-btn-BT" class="ftab-btn" aria-pressed="false" aria-controls="formula-results-BT" data-color="orange" data-ftab="BT" onclick="switchFormulaTab('BT')">Backtest</button>
   </div>
 
@@ -512,7 +492,7 @@
   <div id="ftab-desc-A" class="ftab-info" data-color="gold">สูตรบวกเลข · คี่คู่ · คูณหลัก · วันออก · อมตะ — สูตรพื้นบ้านจาก Facebook</div>
   <div id="ftab-desc-B" class="ftab-info hidden" data-color="blue">สูตรวัน+เดือน+ปี+หน่วยล่าง · สูตรวันเกิด+ราศี — จากเพจ Lottery Plus</div>
   <div id="ftab-desc-C" class="ftab-info hidden" data-color="purple">สูตรผันผวนเป็นตัวเงิน · 2530 ปีทอง · หงส์ฟ้าถล่มปฐพี — จากหนังสือ "สูตรลับคำนวณเลขพิชิตโชค" คุณยายสวัสดิ์</div>
-  <div id="ftab-desc-ALL" class="ftab-info hidden" data-color="green">รวมชุดเลขจากกลุ่ม A–J, HM, ระนาบฟาโน และ RLL · รายงาน Astra แสดงในแท็บแยก</div>
+  <div id="ftab-desc-ALL" class="ftab-info hidden" data-color="green">รวมชุดเลขจากกลุ่ม A–H</div>
   <div id="ftab-desc-D" class="ftab-info hidden" data-color="cyan">สูตร Claude สร้างเอง อ้างอิงงวดก่อน — แยกตามประเภทรางวัล: ท้าย2, หน้า3, ท้าย3, รางวัลที่1</div>
   <div id="ftab-desc-F" class="ftab-info hidden" data-color="lime">สูตร Codex ใช้ rolling history ก่อนงวดทำนายเท่านั้น — จำนวนเลขเท่ากับเจ้าพ่อ Claude เพื่อเทียบ backtest แบบแฟร์</div>
   <div id="ftab-desc-G" class="ftab-info hidden" data-color="red">แม่นขั้นเทพ — สูตรร้อยมาลัย 3 ตัวบน 3 แบบ และเลขท้าย 2 ตัวล่างแบบเด่น 3 ชุดตรง</div>
@@ -524,40 +504,21 @@
       <button class="btn" style="padding:5px 12px;font-size:.75rem;background:var(--surface2);color:var(--text2);border:1px solid var(--border2);border-radius:6px;cursor:pointer" onclick="searchLuckyNews('เลขดัง พระ เจ้าแม่')">🛕 ค้นเลขดัง/เลขพระ</button>
     </div>
   </div>
-  <div id="ftab-desc-I" class="ftab-info hidden" data-color="violet">จักรพรรดิ — นับความถี่เลขแต่ละหลักจาก pool รางวัลที่ 1-5 ของงวดก่อนหน้าเดียว (near1+prize2-5, ~168 เลข) แล้วประกอบเลข 6 หลักจาก 2 อันดับแรกต่อหลัก เกณฑ์ถูก: ตรงกับตัวใดตัวหนึ่งใน pool รางวัล 1-5</div>
-  <div id="ftab-desc-J" class="ftab-info hidden" data-color="green">เจ้าสัว 🧪 ทดลอง — สูตรจากการค้นหาระบบ (arithmetic search) ท้าย 2 ตัว = pad2(|ท้าย3ชุด2งวดก่อน − (วัน+เดือน+ปี พ.ศ.2หลัก งวดถัดไป)|) ผ่านการทดสอบ train/validation/holdout แล้วไม่ผ่านเกณฑ์บน holdout จึงติดป้ายทดลอง (ยังใช้งานได้ปกติ ไม่ถูกตัดออกจาก Picks/เลขแนะนำ)</div>
   <div id="ftab-desc-BT" class="ftab-info hidden" data-color="orange">ทดสอบความแม่นของแต่ละสูตรย้อนหลัง — ใช้ผลงวดจริงจาก DB เปรียบเทียบ</div>
-  <div id="ftab-desc-ASTRA" class="ftab-info hidden" data-color="gold">
-    รายงานจัดอันดับแยกตามหมวด · ใช้ประวัติเดิมแบบอ่านอย่างเดียว
-  </div>
-  <div id="ftab-desc-FANO" class="ftab-info hidden" data-color="violet">
-    ระนาบฟาโน v4 ใช้ weighted pair-cover และ variable neighborhood search; v5 ใช้สัญญาณจัดอันดับแยกตามหลักกับ codebook ระนาบฟาโน 5 ชุด (Adaptive Rank Codebook) · config v5 คัดแบบ post-hoc จากผลย้อนหลังชุดเดียวกัน จึงเป็นสูตรทดลอง ไม่ใช่ผลยืนยันอิสระ · ทั้งสองรุ่นแยกจาก Picks และ Backtest วัดเลขรางวัลที่ 1 ตรง 6 หลัก
-  </div>
-  <div id="ftab-desc-RLL" class="ftab-info hidden" data-color="pink">
-    Reinforcement Learn LLM — สูตรทดลองที่เรียก LLM หนึ่งครั้งต่องวด เลือก arm จาก 6 แบบด้วย Thompson sampling
-    และเรียนจากจำนวนหลักที่ตรงของชุดที่ใกล้ที่สุด (ไม่ใช่เงินรางวัล) · ค่าสุ่มขึ้นกับชุดเลขที่ได้: 1.496 ต่องวด
-    สำหรับห้าชุดอิสระ และสูงสุด 1.575 เมื่อแต่ละหลักไม่มีเลขซ้ำกัน (การ์ดแสดงค่าของชุดจริง) ·
-    ยังไม่มีหลักฐานว่าดีกว่าการสุ่ม · หลักฐานเป็นแบบ prospective เท่านั้น (ไม่มี backtest ย้อนหลัง)
-  </div>
   <!-- Results per tab -->
   <div id="formula-results-A" class="formula-results-panel active" role="group" aria-label="ผลสูตรกลุ่ม A"></div>
   <div id="formula-results-B" class="formula-results-panel" role="group" aria-label="ผลสูตรกลุ่ม B"></div>
   <div id="formula-results-C" class="formula-results-panel" role="group" aria-label="ผลสูตรกลุ่ม C"></div>
-  <div id="formula-results-ALL" class="formula-results-panel" role="group" aria-label="ผลสูตรคำนวณรวม ยกเว้นรายงาน Astra"></div>
+  <div id="formula-results-ALL" class="formula-results-panel" role="group" aria-label="ผลสูตรคำนวณรวม"></div>
   <div id="formula-results-D" class="formula-results-panel" role="group" aria-label="ผลสูตรกลุ่ม D"></div>
   <div id="formula-results-F" class="formula-results-panel" role="group" aria-label="ผลสูตรกลุ่ม F"></div>
   <div id="formula-results-G" class="formula-results-panel" role="group" aria-label="ผลสูตรกลุ่ม G"></div>
   <div id="formula-results-H" class="formula-results-panel" role="group" aria-label="ผลสูตรกลุ่ม H"></div>
   <div id="formula-results-E" class="formula-results-panel" role="group" aria-label="ผลสูตรกลุ่ม E"></div>
-  <div id="formula-results-I" class="formula-results-panel" role="group" aria-label="ผลสูตรกลุ่ม I"></div>
-  <div id="formula-results-J" class="formula-results-panel" role="group" aria-label="ผลสูตรกลุ่ม J"></div>
-  <div id="formula-results-HM" class="formula-results-panel" role="group" aria-label="ผลสูตรกลุ่ม HM"></div>
-  <div id="formula-results-FANO" class="formula-results-panel" role="group" aria-label="ผลสูตรระนาบฟาโน v4 และ v5 รางวัลที่ 1"></div>
-  <div id="formula-results-RLL" class="formula-results-panel" role="group" aria-label="ผลสูตร Reinforcement Learn LLM"></div>
   <div id="formula-results-LLMGOD" class="formula-results-panel" role="group" aria-label="ผลสูตร LLM GOD · V10"></div>
   <div id="formula-results-BT" class="formula-results-panel" role="group" aria-label="ผล Backtest">
     <section class="card astra-prospective-panel" aria-labelledby="formula-astra-prospective-title">
-      <header class="bt-report-header"><h2 id="formula-astra-prospective-title">สะสมงวดใหม่ · Astra v1 / Sigma / ระนาบฟาโน v4 + v5</h2><p>ทดลอง · ตรงรางวัลที่ 1 ครบ 6 หลัก · 5 เลขไม่ซ้ำต่อวิธี · ใช้คำทำนายที่ลงทะเบียนก่อนงวดเท่านั้น</p><p>ระนาบฟาโน v5 เป็น config ที่คัดแบบ post-hoc จากผลย้อนหลัง 759 งวด · ผลงวดใหม่จะถูกติดตามแยกจากชุดค้นพบ</p><p>รายงานเดิมที่คำนวณหรือบันทึกอัตโนมัติยังไม่ถือว่าอยู่ในทะเบียนทดลองนี้</p></header>
+      <header class="bt-report-header"><h2 id="formula-astra-prospective-title">ทะเบียนรางวัลที่ 1</h2><p>ผลย้อนหลังของคำทำนายรางวัลที่ 1 · ตรงรางวัลที่ 1 ครบ 6 หลัก · 5 เลขไม่ซ้ำต่อวิธี · ใช้คำทำนายที่ลงทะเบียนก่อนงวดเท่านั้น</p><p>ทะเบียนนี้ใช้แสดงผลย้อนหลังเพื่อการตรวจสอบ · ไม่ใช่การคาดการณ์หรือการรับประกันผล</p><p>รายการที่แสดงเป็นบันทึกย้อนหลังที่มีอยู่แล้ว · ไม่มีการเพิ่มหรือเลื่อนสถานะอัตโนมัติ</p></header>
       <div class="dc-row"><button type="button" class="btn btn-secondary" onclick="FirstPrizeFeature.board('formula-astra-prospective-board')">อ่านทะเบียน / อัปเดตผล</button><button type="button" class="btn btn-secondary" onclick="FirstPrizeFeature.openRegistration()">เปิดหน้าลงทะเบียนคำทำนาย</button></div>
       <p id="formula-astra-prospective-status" role="status" aria-live="polite">ยังไม่ได้อ่านทะเบียน</p>
       <div id="formula-astra-prospective-board" data-scope="server-experiments" data-status-id="formula-astra-prospective-status"></div>
@@ -577,116 +538,12 @@
       </div>
       <ol id="formula-bt-progress-steps" class="formula-bt-steps" aria-label="ขั้นตอน Backtest">
         <li id="formula-bt-step-history" data-state="pending"><span>ข้อมูลย้อนหลัง</span><span id="formula-bt-step-history-state" class="formula-bt-step-state">รอ</span></li>
-        <li id="formula-bt-step-fano-v4" data-state="pending"><span>ระนาบฟาโน v4</span><span id="formula-bt-step-fano-v4-state" class="formula-bt-step-state">รอ</span></li>
-        <li id="formula-bt-step-fano-v5" data-state="pending"><span>ระนาบฟาโน v5</span><span id="formula-bt-step-fano-v5-state" class="formula-bt-step-state">รอ</span></li>
         <li id="formula-bt-step-assemble" data-state="pending"><span>สรุปผล</span><span id="formula-bt-step-assemble-state" class="formula-bt-step-state">รอ</span></li>
       </ol>
       <button id="formula-bt-retry" type="button" class="btn btn-secondary formula-bt-retry" onclick="runFormulaBacktest()" style="display:none">ลอง Backtest อีกครั้ง</button>
     </section>
     <div id="formula-bt-table"></div>
   </div>
-
-  <section id="formula-results-ASTRA" class="formula-results-panel astra-formula-panel" role="group" aria-label="ผลสูตร Astra">
-
-            <div id="astra-v1-content">
-              <h2 class="sr-only">Astra v1 · ทดลอง</h2>
-      <p class="astra-target-line"><span class="astra-badge">ทดลอง</span> · Astra v1 · <span id="astra-target-label">งวด Astra: ใช้ตามงวดหลัก</span> · คะแนนจัดอันดับ (ไม่ใช่ความน่าจะเป็น)</p>
-
-      <details id="astra-automation" class="astra-automation">
-        <summary id="astra-auto-heading">รายงานอัตโนมัติ</summary>
-        <div class="astra-automation-head">
-          <div><p>อ่านสถานะล่าสุดได้โดยไม่สั่งคำนวณหรือบันทึก ระบบตรวจทุก 900 วินาทีเมื่อ backend พร้อม และหยุดเมื่อปิด backend หรือคอมพิวเตอร์ สถานะจากการอ่านครั้งล่าสุดไม่อัปเดตเองในหน้านี้</p></div>
-          <button type="button" id="astra-auto-refresh" class="btn btn-secondary" onclick="loadAstra({statusOnly:true})">อ่านสถานะ</button>
-        </div>
-        <p id="astra-auto-status" class="astra-status" data-state="idle" role="status" aria-live="polite" aria-atomic="true">ยังไม่ได้อ่านสถานะ จึงยังไม่ยืนยันว่าระบบอัตโนมัติทำงาน</p>
-        <div id="astra-auto-meta" class="astra-auto-meta"></div>
-        <button type="button" id="astra-auto-target" class="btn btn-secondary" hidden onclick="showAstraAutomaticTarget()">ดูงวดอัตโนมัติ</button>
-      </details>
-
-      <p id="astra-status" class="astra-status" data-state="idle" role="status" aria-live="polite" aria-atomic="true">พร้อมเริ่ม · กด “คำนวณ Astra v1” ในแถบคำสั่งด้านบนเพื่อดูอันดับของงวดที่เลือก</p>
-      <div id="astra-results" data-state="idle" aria-busy="false">
-        <div id="astra-warnings" class="astra-warnings" hidden></div>
-        <div id="astra-categories" class="astra-results-layout">
-          <article id="astra-category-prize1" class="card formula-card astra-card astra-card-primary" data-group="ASTRA" aria-labelledby="astra-heading-prize1">
-            <div class="astra-card-heading"><h3 id="astra-heading-prize1">รางวัลที่ 1</h3><span>เป้าหมายหลัก</span></div>
-            <div id="astra-body-prize1">6 หลัก · 5 เลข · ยังไม่ได้คำนวณ</div>
-          </article>
-          <section class="astra-result-section" aria-labelledby="astra-secondary-heading">
-            <h3 id="astra-secondary-heading">รางวัลที่ 2–4 <span>รายงานแยกหมวด</span></h3>
-            <div class="astra-grid astra-grid-prizes">
-              <article id="astra-category-prize2" class="card formula-card astra-card" data-group="ASTRA" aria-labelledby="astra-heading-prize2"><h4 id="astra-heading-prize2">รางวัลที่ 2</h4><div id="astra-body-prize2">6 หลัก · 5 เลข · ยังไม่ได้คำนวณ</div></article>
-              <article id="astra-category-prize3" class="card formula-card astra-card" data-group="ASTRA" aria-labelledby="astra-heading-prize3"><h4 id="astra-heading-prize3">รางวัลที่ 3</h4><div id="astra-body-prize3">6 หลัก · 5 เลข · ยังไม่ได้คำนวณ</div></article>
-              <article id="astra-category-prize4" class="card formula-card astra-card" data-group="ASTRA" aria-labelledby="astra-heading-prize4"><h4 id="astra-heading-prize4">รางวัลที่ 4</h4><div id="astra-body-prize4">6 หลัก · 5 เลข · ยังไม่ได้คำนวณ</div></article>
-            </div>
-          </section>
-          <section class="astra-result-section" aria-labelledby="astra-fields-heading">
-            <h3 id="astra-fields-heading">เลขหน้าและเลขท้าย <span>แยกจากรางวัลที่ 1</span></h3>
-            <div class="astra-grid astra-grid-fields">
-              <article id="astra-category-front3" class="card formula-card astra-card" data-group="ASTRA" aria-labelledby="astra-heading-front3"><h4 id="astra-heading-front3">เลขหน้า 3 ตัว</h4><div id="astra-body-front3">3 หลัก · 2 เลข · ยังไม่ได้คำนวณ</div></article>
-              <article id="astra-category-back3" class="card formula-card astra-card" data-group="ASTRA" aria-labelledby="astra-heading-back3"><h4 id="astra-heading-back3">เลขท้าย 3 ตัวทางการ</h4><div id="astra-body-back3">3 หลัก · 2 เลข · ยังไม่ได้คำนวณ</div></article>
-              <article id="astra-category-bottom2" class="card formula-card astra-card" data-group="ASTRA" aria-labelledby="astra-heading-bottom2"><h4 id="astra-heading-bottom2">เลขท้าย 2 ตัว</h4><div id="astra-body-bottom2">2 หลัก · 1 เลข · ยังไม่ได้คำนวณ</div></article>
-            </div>
-          </section>
-        </div>
-        <details id="astra-report-details" class="astra-report-details">
-          <summary>รายละเอียดรายงานและแหล่งข้อมูล</summary>
-          <div id="astra-meta" class="astra-meta">สูตร Astra v1 · ทดลอง · ยังไม่มีรายงานสำหรับงวดที่เลือก</div>
-        </details>
-      </div>
-      <details id="astra-method" class="astra-method">
-        <summary>วิธีคำนวณ Astra v1 และข้อจำกัด</summary>
-        <ol>
-          <li>ใช้ผลของแต่ละหมวดแยกกัน จากไม่เกิน 200 งวดล่าสุดที่อยู่ก่อนงวดเป้าหมาย ต้องมีอย่างน้อย 20 งวดที่ถูกต้องต่อหมวด มิฉะนั้นไม่แสดงเลขหมวดนั้น เลขหน้า 3 และเลขท้าย 3 ทางการไม่ได้ตัดจากรางวัลที่ 1</li>
-          <li>น้ำหนักงวดอายุ a คือ 0.5 + 0.5 × 2^(−a/24) แต่ละงวดมีน้ำหนักรวมเท่ากันก่อนปรับอายุ แม้หมวดนั้นมีหลายรางวัล</li>
-          <li>นับเลขแต่ละตำแหน่งโดยเติม prior 1 ต่อเลข และนับคู่เลขติดกันด้วย backoff 10 ผสม log ของตำแหน่งและคู่เลขด้วยน้ำหนัก 0.5 / 0.5 ใช้ k-best หาอันดับตรงตามคะแนน ผูกอันดับด้วยเลขเรียงจากน้อยไปมาก</li>
-          <li>log_score เป็นคะแนนจัดอันดับภายในหมวด ไม่ใช่ความน่าจะเป็นถูกรางวัลหรือเปอร์เซ็นต์ความมั่นใจ ค่าคงที่ถูกล็อกไว้ ไม่ได้ปรับให้เข้ากับผลย้อนหลัง</li>
-          <li>แจ้งเตือนเมื่อข้อมูลล่าสุดเก่ากว่าวันสร้างรายงานเกิน 35 วัน ตรวจวันข้อมูลล่าสุดของแต่ละหมวดด้วย การทดสอบข้อมูลจำลองยืนยันการทำงานของโค้ด ไม่ได้พิสูจน์ความแม่นยำ และหน้านี้ไม่มีการทดสอบย้อนหลัง</li>
-        </ol>
-      </details>
-    </div>
-
-    <section id="astra-sigma-content" aria-label="ผลสูตร Astra-Σ" hidden style="display:none">
-      <h2 class="sr-only">Astra-Σ · ทดลอง</h2>
-      <p class="astra-target-line"><span class="astra-badge">ทดลอง</span> · Astra-Σ v0.1 · คะแนนจัดอันดับ (ไม่ใช่ความน่าจะเป็น) · งวดเป้าหมาย: <span id="astra-sigma-target-label">ใช้ตามงวดหลัก</span></p>
-      <p id="astra-sigma-status" class="astra-status" role="status" aria-live="polite" aria-atomic="true">ยังไม่ได้คำนวณ Astra-Σ</p>
-      <div id="astra-sigma-results" data-state="idle" aria-busy="false">
-        <div id="astra-sigma-warnings" class="astra-warnings" hidden></div>
-        <div id="astra-sigma-categories" class="astra-results-layout">
-          <article id="astra-sigma-category-prize1" class="card formula-card astra-card astra-card-primary" data-group="ASTRA" aria-labelledby="astra-sigma-heading-prize1"><div class="astra-card-heading"><h3 id="astra-sigma-heading-prize1">รางวัลที่ 1</h3><span>เป้าหมายหลัก</span></div><div id="astra-sigma-body-prize1">6 หลัก · ยังไม่ได้คำนวณ</div></article>
-          <section class="astra-result-section" aria-labelledby="astra-sigma-secondary-heading">
-            <h3 id="astra-sigma-secondary-heading">รางวัลที่ 2–4 <span>รายงานแยกหมวด</span></h3>
-            <div class="astra-grid astra-grid-prizes">
-              <article id="astra-sigma-category-prize2" class="card formula-card astra-card" data-group="ASTRA" aria-labelledby="astra-sigma-heading-prize2"><h4 id="astra-sigma-heading-prize2">รางวัลที่ 2</h4><div id="astra-sigma-body-prize2">6 หลัก · ยังไม่ได้คำนวณ</div></article>
-              <article id="astra-sigma-category-prize3" class="card formula-card astra-card" data-group="ASTRA" aria-labelledby="astra-sigma-heading-prize3"><h4 id="astra-sigma-heading-prize3">รางวัลที่ 3</h4><div id="astra-sigma-body-prize3">6 หลัก · ยังไม่ได้คำนวณ</div></article>
-              <article id="astra-sigma-category-prize4" class="card formula-card astra-card" data-group="ASTRA" aria-labelledby="astra-sigma-heading-prize4"><h4 id="astra-sigma-heading-prize4">รางวัลที่ 4</h4><div id="astra-sigma-body-prize4">6 หลัก · ยังไม่ได้คำนวณ</div></article>
-            </div>
-          </section>
-          <section class="astra-result-section" aria-labelledby="astra-sigma-fields-heading">
-            <h3 id="astra-sigma-fields-heading">เลขหน้าและเลขท้าย <span>แยกจากรางวัลที่ 1</span></h3>
-            <div class="astra-grid astra-grid-fields">
-              <article id="astra-sigma-category-front3" class="card formula-card astra-card" data-group="ASTRA" aria-labelledby="astra-sigma-heading-front3"><h4 id="astra-sigma-heading-front3">เลขหน้า 3 ตัว</h4><div id="astra-sigma-body-front3">3 หลัก · ยังไม่ได้คำนวณ</div></article>
-              <article id="astra-sigma-category-back3" class="card formula-card astra-card" data-group="ASTRA" aria-labelledby="astra-sigma-heading-back3"><h4 id="astra-sigma-heading-back3">เลขท้าย 3 ตัวทางการ</h4><div id="astra-sigma-body-back3">3 หลัก · ยังไม่ได้คำนวณ</div></article>
-              <article id="astra-sigma-category-bottom2" class="card formula-card astra-card" data-group="ASTRA" aria-labelledby="astra-sigma-heading-bottom2"><h4 id="astra-sigma-heading-bottom2">เลขท้าย 2 ตัว</h4><div id="astra-sigma-body-bottom2">2 หลัก · ยังไม่ได้คำนวณ</div></article>
-            </div>
-          </section>
-        </div>
-        <details id="astra-sigma-report-details" class="astra-report-details">
-          <summary>รายละเอียดรายงานและแหล่งข้อมูล</summary>
-          <div id="astra-sigma-meta" class="astra-meta">Astra-Σ v0.1 · ทดลอง · ยังไม่มีรายงาน</div>
-        </details>
-      </div>
-      <details id="astra-sigma-method" class="astra-method">
-        <summary>วิธีคำนวณ Astra-Σ v0.1 และข้อจำกัด</summary>
-        <ol>
-          <li>คะแนนรวม = 0.50A + 0.10H + 0.10D + 0.12N + 0.08L + 0.10B โดย A คือ percentile ของคะแนน astra-v1 ครบทุกเลขในหมวดนั้น</li>
-          <li>H คือสัดส่วนเลขตำแหน่งเดียวกันใน 24 งวดที่ใช้ได้ล่าสุด; D คือจำนวนงวดที่เลขตำแหน่งนั้นไม่ปรากฏ จำกัด 24 งวด ทั้งสองเป็นสัญญาณทดลองที่หักล้างกันได้ ไม่ใช่ข้อเท็จจริงเชิงทำนาย</li>
-          <li>N คือ digital-root ของเลขเทียบกับวันที่งวดเป้าหมาย; L ให้แต้มกับเลข 8/9; B วัดสมดุลคี่/คู่ ต่ำ/สูง และเลขไม่ซ้ำ ส่วน numerology และเลขนำโชคเป็นความเชื่อ ไม่ใช่หลักฐาน</li>
-          <li>จัดอันดับด้วยคะแนนดิบไม่ปัดเศษและเรียงเลขจากน้อยไปมากเมื่อคะแนนเท่ากัน คะแนนไม่ใช่ความน่าจะเป็น ค่าคงที่ไม่ผ่านการจูนจากผลย้อนหลัง</li>
-          <li>การทดสอบสังเคราะห์ยืนยันตรรกะโค้ดเท่านั้น; ยังไม่มีการ backtest เพราะขอบเขต holdout เดิมกู้คืนไม่ได้</li>
-        </ol>
-      </details>
-    </section>
-  </section>
 
   <div id="formula-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
   <div id="formula-empty" style="text-align:center;padding:40px;color:var(--text3)">กำลังเตรียมข้อมูลสูตรจากประวัติงวดก่อน...</div>
@@ -745,7 +602,7 @@
   <h1 class="page-title">Backtest รางวัลที่ 1</h1>
   <div class="page-sub">ผลย้อนหลังและการสะสมหลักฐานจากคำทำนายก่อนงวด</div>
   <section class="card astra-prospective-panel" aria-labelledby="page-astra-prospective-title">
-      <header class="bt-report-header"><h2 id="page-astra-prospective-title">สะสมงวดใหม่ · Astra v1 / Sigma / ระนาบฟาโน v4 + v5</h2><p>ทดลอง · ตรงรางวัลที่ 1 ครบ 6 หลัก · 5 เลขไม่ซ้ำต่อวิธี · ใช้คำทำนายที่ลงทะเบียนก่อนงวดเท่านั้น</p><p>ระนาบฟาโน v5 เป็น config ที่คัดแบบ post-hoc จากผลย้อนหลัง 759 งวด · ผลงวดใหม่จะถูกติดตามแยกจากชุดค้นพบ</p><p>รายงานเดิมที่คำนวณหรือบันทึกอัตโนมัติยังไม่ถือว่าอยู่ในทะเบียนทดลองนี้</p></header>
+      <header class="bt-report-header"><h2 id="page-astra-prospective-title">ทะเบียนรางวัลที่ 1</h2><p>ผลย้อนหลังของคำทำนายรางวัลที่ 1 · ตรงรางวัลที่ 1 ครบ 6 หลัก · 5 เลขไม่ซ้ำต่อวิธี · ใช้คำทำนายที่ลงทะเบียนก่อนงวดเท่านั้น</p><p>ทะเบียนนี้ใช้แสดงผลย้อนหลังเพื่อการตรวจสอบ · ไม่ใช่การคาดการณ์หรือการรับประกันผล</p><p>รายการที่แสดงเป็นบันทึกย้อนหลังที่มีอยู่แล้ว · ไม่มีการเพิ่มหรือเลื่อนสถานะอัตโนมัติ</p></header>
       <div class="dc-row"><button type="button" class="btn btn-secondary" onclick="FirstPrizeFeature.board('page-astra-prospective-board')">อ่านทะเบียน / อัปเดตผล</button><button type="button" class="btn btn-secondary" onclick="FirstPrizeFeature.openRegistration()">เปิดหน้าลงทะเบียนคำทำนาย</button></div>
       <p id="page-astra-prospective-status" role="status" aria-live="polite">ยังไม่ได้อ่านทะเบียน</p>
       <div id="page-astra-prospective-board" data-scope="server-experiments" data-status-id="page-astra-prospective-status"></div>
@@ -840,30 +697,29 @@
 <div id="toast-container" role="status" aria-live="polite" aria-atomic="false"></div>
 <div id="api-spinner" role="status" aria-live="polite" aria-label="กำลังโหลดข้อมูล" aria-hidden="true"><div class="spinner-dot"></div><div class="spinner-dot"></div><div class="spinner-dot"></div><span>กำลังโหลด</span></div>
 
-<script defer src="/static/formula-engine.js?v=uifix-20261222"></script>
-<script defer src="/static/formula-calculators.js?v=uifix-20261222"></script>
-<script defer src="/static/formula-evaluation.js?v=uifix-20261222"></script>
-<script defer src="/static/shared/server-data.js?v=uifix-20261222"></script>
-<script defer src="/static/shared/ui-state.js?v=uifix-20261222"></script>
-<script defer src="/static/shared/queries.js?v=uifix-20261222"></script>
-<script defer src="/static/shared/api-client.js?v=uifix-20261222"></script>
-<script defer src="/static/shared/charts.js?v=uifix-20261222"></script>
-<script defer src="/static/shared/reports.js?v=uifix-20261222"></script>
-<script defer src="/static/report-core.js?v=uifix-20261222"></script>
-<script defer src="/static/app.js?v=uifix-20261222"></script>
-<script defer src="/static/astra-ui.js?v=uifix-20261222"></script>
-<script defer src="/static/app-shell.js?v=uifix-20261222"></script>
-<script defer src="/static/modules/decision-center/index.js?v=uifix-20261222"></script>
-<script defer src="/static/decision-center.js?v=uifix-20261222"></script>
-<script defer src="/static/decision-legacy.js?v=uifix-20261222"></script>
-<script defer src="/static/dashboard-ui.js?v=uifix-20261222"></script>
-<script defer src="/static/prediction-ui.js?v=uifix-20261222"></script>
-<script defer src="/static/mix-support.js?v=uifix-20261222"></script>
-<script defer src="/static/buyplan-ui.js?v=uifix-20261222"></script>
-<script defer src="/static/mix-ui.js?v=uifix-20261222"></script>
-<script defer src="/static/history-ui.js?v=uifix-20261222"></script>
-<script defer src="/static/first-prize-ui.js?v=uifix-20261222"></script>
-<script defer src="/static/app-boot.js?v=uifix-20261222"></script>
+<script defer src="/static/formula-engine.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/formula-calculators.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/formula-evaluation.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/shared/server-data.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/shared/ui-state.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/shared/queries.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/shared/api-client.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/shared/charts.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/shared/reports.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/report-core.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/app.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/app-shell.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/modules/decision-center/index.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/decision-center.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/decision-legacy.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/dashboard-ui.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/prediction-ui.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/mix-support.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/buyplan-ui.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/mix-ui.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/history-ui.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/first-prize-ui.js?v=retire-formulas-20261223"></script>
+<script defer src="/static/app-boot.js?v=retire-formulas-20261223"></script>
 
 </body>
 </html>

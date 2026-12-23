@@ -3,7 +3,8 @@ from datetime import datetime
 import hashlib, json, math
 from pathlib import Path
 import numpy as np
-import astra, llm_god as god, llm_god_v5 as v5, llm_god_v7 as v7, god_v8_models
+from thai_time import THAILAND_TZ
+import llm_god as god, llm_god_v5 as v5, llm_god_v7 as v7, god_v8_models
 VERSION = 'llm-god-v8'
 REPORT = Path(__file__).with_name('docs') / 'god-v8-simulation.json'
 NULL_HIT_PROB = 5e-6
@@ -115,7 +116,7 @@ def comparison(db):
     return _comparison(db)
 
 def forecast(day, clock=None):
-    target = god._canonical_target(day); clock = clock or (lambda: datetime.now(astra.THAILAND_TZ))
+    target = god._canonical_target(day); clock = clock or (lambda: datetime.now(THAILAND_TZ))
     with god.connection() as db:
         setup(db)
         def read(): return db.execute('SELECT forecast,result FROM god_v8 WHERE day=?', (day,)).fetchone()
@@ -139,7 +140,7 @@ def forecast(day, clock=None):
                     result=json.loads(row[1]) if row[1] else None, comparison=_comparison(db), simulation=report)
 
 def settle(results, now=None):
-    now = now or datetime.now(astra.THAILAND_TZ)
+    now = now or datetime.now(THAILAND_TZ)
     with god.connection() as db:
         setup(db); pending = db.execute('SELECT day,forecast FROM god_v8 WHERE result IS NULL').fetchall()
         for day, raw in pending:

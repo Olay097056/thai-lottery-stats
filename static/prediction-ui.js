@@ -22,34 +22,24 @@ function markPredictDataStale(message){
 window.markPredictDataStale=markPredictDataStale;
 
 function formulaSaveSnapshot(){
-  if(LotteryUiState.formula.activeTab==='ASTRA'){toast('Astra ใช้รายงานแยกจาก Snapshot ของสูตรทั่วไป','error');return false;}
   if(LotteryUiState.formula.sourceStale){toast('ผลสูตรใช้ข้อมูลก่อนรีเฟรช · โหลดข้อมูลล่าสุดและคำนวณใหม่ก่อนบันทึก','error');return false;}
   if(LotteryUiState.formula.autoFillPending){toast('กำลังโหลดข้อมูลงวดก่อน กรุณารอให้เสร็จก่อนบันทึก Snapshot','error');return false;}
   if(window._formulaCalculationPending){toast('กำลังคำนวณสูตร กรุณารอให้เสร็จก่อนบันทึก Snapshot','error');return false;}
   if(!LotteryUiState.formula.hasRun){toast('ยังไม่มีผลสูตรให้บันทึก กดคำนวณทุกสูตรก่อน','error');return false;}
   const date=document.getElementById('f-target-date')?.value||nextDrawInfo().iso;
-  const isFano=LotteryUiState.formula.activeTab==='FANO';
-  const isolatedFormula=isFano;
-  const selector=isFano?'#formula-results-FANO .num-badge':'#formula-final .num-badge,#formula-results-ALL .num-badge';
-  const visibleNumbers=[...document.querySelectorAll(selector)].map(x=>x.textContent.trim().replace(/\s+/g,''));
-  const items=isFano?[...document.querySelectorAll('#formula-results-FANO .formula-card')].flatMap(card=>{
-    const title=card.querySelector('.card-title')?.textContent||'';
-    const formula=title.includes('v5')?'Fano v5':'Fano v4';
-    return [...card.querySelectorAll('.num-badge')].map(chip=>({
-      num:chip.textContent.trim().replace(/\s+/g,''),formula,
-    }));
-  }).filter(item=>/^[0-9]{6}$/.test(item.num)).slice(0,40)
-    :[...new Set(visibleNumbers.filter(x=>/^[0-9]{1,6}$/.test(x)))].slice(0,40).map(num=>({num}));
+  const visibleNumbers=[...document.querySelectorAll('#formula-final .num-badge,#formula-results-ALL .num-badge')].map(x=>x.textContent.trim().replace(/\s+/g,''));
+  const items=[...new Set(visibleNumbers.filter(x=>/^[0-9]{1,6}$/.test(x)))].slice(0,40).map(num=>({num}));
   if(!items.length){toast('ยังไม่มีผลสูตรให้บันทึก กดคำนวณทุกสูตรก่อน','error');return false;}
-  const activeTab=LotteryUiState.formula.activeTab||'ALL';
+  const rawTab=String(LotteryUiState.formula.activeTab||'ALL').toUpperCase();
+  const activeTab=typeof normalizeFormulaTab==='function'?normalizeFormulaTab(rawTab):(['A','B','C','D','E','F','G','H','LLMGOD','ALL','BT'].includes(rawTab)?rawTab:'A');
   savePageSnapshot('formula',{
     id:`formula_${date}`,
     provenance:(typeof window!=='undefined'?window._formulaReportProvenance||null:null),
-    title:`${isFano?'ระนาบฟาโน v4 + v5 · ทดลอง':'สูตรคำนวณ'} · ${fmtDate(date)}`,
+    title:`สูตรคำนวณ · ${fmtDate(date)}`,
     date,
     kind:activeTab,
     items,
-    note:isolatedFormula?`บันทึกชุดทดลอง ${'ระนาบฟาโน v4 + v5 (ระบุรุ่นกำกับเลขแต่ละชุด)'} จำนวน ${items.length} เลข; ไม่ได้ลงทะเบียนในผลทดลองรางวัลที่ 1`: `บันทึกจาก Formula Final/Consensus รวม ${items.length} เลข`
+    note:`บันทึกจาก Formula Final/Consensus รวม ${items.length} เลข`
   });
   return true;
 }

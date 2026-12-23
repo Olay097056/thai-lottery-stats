@@ -61,7 +61,6 @@ function markLotteryReportsStale({verified=true}={}){
   if(typeof markFormulaDataStale==='function')markFormulaDataStale(message);
   if(typeof markMixDataStale==='function')markMixDataStale(message);
   if(typeof markBuyPlanDataStale==='function')markBuyPlanDataStale(message);
-  if(typeof AstraFeature!=='undefined'&&typeof AstraFeature.markDataStale==='function')AstraFeature.markDataStale(message);
 }
 const lotteryRefreshChannel=(()=>{
   if(typeof BroadcastChannel!=='function')return null;
@@ -101,9 +100,6 @@ function choosePredictionMethod(method){
     const targetDate=document.getElementById('shared-draw-date')?.value||'';
     if(typeof syncMixTargetDate==='function')syncMixTargetDate(targetDate);
     showPage('mix');return;
-  }
-  if(method==='astra-v1'||method==='astra-sigma'){
-    switchFormulaTab('ASTRA');selectAstraVersion(method);switchPredTab('formula');return;
   }
   switchPredTab(method);
 }

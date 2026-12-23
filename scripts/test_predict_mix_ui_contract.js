@@ -11,10 +11,7 @@ const mixUiSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'mix-ui.js
 const predictionUiSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'prediction-ui.js'), 'utf8');
 const indexSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'index.html'), 'utf8');
 const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'app.css'), 'utf8');
-const astraStart = appSrc.indexOf('var AstraFeature =');
-const astraEnd = appSrc.indexOf('// ─── HyperUI theme', astraStart);
-if (astraStart < 0 || astraEnd <= astraStart) throw new Error('missing production astra state/helpers');
-const astraSource = appSrc.slice(astraStart, astraEnd);
+
 
 function extractFunction(source, name) {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -326,6 +323,7 @@ function makeFormulaHarness(alreadyFilled = false, apiOverride) {
     _formulaHasRun: false,
     _formulaActiveTab: 'A',
     updateFormulaTargetDisplay() {},
+    normalizeFormulaTab: tab => tab,
   };
   require('./frontend_source').prepareContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(__dirname,'..','static','shared','server-data.js'),'utf8'),sandbox);
@@ -459,7 +457,6 @@ function makeSnapshotHarness() {
   const autoFillCalls = [];
   const predictTargetSyncs = [];
   const code = [
-    astraSource,
     extractFunction(appSrc, '_setSelectValueKeepingOptions'),
     extractFunction(appSrc, 'syncSharedDrawDate'),
     extractFunction(appSrc, 'loadPageSnapshot'),
@@ -814,7 +811,6 @@ async function main() {
 
   const snapshot = makeSnapshotHarness();
   snapshot.sandbox.loadPageSnapshot('predict', 'predict_fixture');
-  check('saved snapshot date invalidates astra without initializing or requesting it', vm.runInContext('getAstraUiState().requestId===1&&!getAstraUiState().started', snapshot.sandbox));
   check('loading a saved Predict snapshot synchronizes all visible draw-date selectors', snapshot.dateIds.every(id => snapshot.elements[id].value === '2026-11-01'));
   check('the prediction request uses the saved snapshot date and shared date', snapshot.loaded.length === 1 && snapshot.loaded[0].pred === '2026-11-01' && snapshot.loaded[0].shared === '2026-11-01');
 

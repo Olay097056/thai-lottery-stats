@@ -52,6 +52,7 @@ function makeHarness(response) {
     _clearFormulaResults: message => messages.push(`clear:${message}`),
     showFormulaManualInput() { sandbox.manualInputOpened = true; },
     switchFormulaTab() {},
+    normalizeFormulaTab: tab => tab,
     updateFormulaTargetDisplay() {},
     manualInputOpened: false,
   };

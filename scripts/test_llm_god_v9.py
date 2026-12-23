@@ -3,8 +3,8 @@ from datetime import datetime
 from pathlib import Path
 from unittest import mock
 import numpy as np
-import astra, llm_god as god, llm_god_v5 as v5, llm_god_v7 as v7, llm_god_v9 as v9
-TZ = astra.THAILAND_TZ
+import draw_history, llm_god as god, llm_god_v5 as v5, llm_god_v7 as v7, llm_god_v9 as v9
+TZ = draw_history.THAILAND_TZ
 
 def at(day, hour):
     y, m, d = map(int, day.split('-')); return datetime(y, m, d, hour, 0, 0, tzinfo=TZ)

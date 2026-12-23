@@ -12,7 +12,7 @@ const owners={formula:['formula-engine.js','formula-calculators.js','formula-eva
 for(const file of files){
   const source=read(file);
   if(file!=='shared/api-client.js')assert.doesNotMatch(source,/\bfetch\s*\(/,file+' bypasses the API client');
-  if(file!=='astra-ui.js')assert.doesNotMatch(source,/\b_astra(?:RequestId|Started|SelectedVersion|SigmaRequestId|SigmaStarted)\b/,file+' reads private Astra state');
+  assert.doesNotMatch(source,/\b_astra(?:RequestId|Started|SelectedVersion|SigmaRequestId|SigmaStarted)\b/,file+' reads private Astra state');
   if(file!=='shared/charts.js')assert.doesNotMatch(source,/\b_charts\b/,file+' reads private chart registry');
   for(const match of source.matchAll(/LotteryServerData\.(\w+)\.\w+\s*=(?!=)/g)){
     assert([owners[match[1]]].flat().includes(file),file+' writes a different feature data view');
@@ -28,18 +28,15 @@ for(const file of files){
 }
 const sandbox={window:{}};
 vm.createContext(sandbox);
-for(const file of ['shared/server-data.js','shared/ui-state.js','shared/queries.js','shared/api-client.js','shared/charts.js','shared/reports.js','astra-ui.js']){
+for(const file of ['shared/server-data.js','shared/ui-state.js','shared/queries.js','shared/api-client.js','shared/charts.js','shared/reports.js']){
   vm.runInContext(read(file),sandbox,{filename:file});
 }
-for(const name of ['_apiInFlight','_apiAnnouncingInFlight','_lastApiErrToast','_charts','_sysFont','_astraRequestId','_astraSelectedVersion','currentPage','currentPredTab','_bpWorkingPlan','_histLoadError','ui','values']){
+for(const name of ['_apiInFlight','_apiAnnouncingInFlight','_lastApiErrToast','_charts','_sysFont','currentPage','currentPredTab','_bpWorkingPlan','_histLoadError','ui','values']){
   assert.equal(vm.runInContext('typeof '+name,sandbox),'undefined',name+' leaked into global scope');
 }
-assert.equal(sandbox.window.getSelectedAstraVersion(),'astra-v1');
-assert(Object.isFrozen(sandbox.AstraFeature));
 assert(Object.isFrozen(sandbox.LotteryReports));
 assert(Object.isFrozen(sandbox.LotteryCharts));
 assert(Object.isFrozen(sandbox.LotteryApi));
-assert(Object.isFrozen(sandbox.window.getAstraUiState()));
 const query=sandbox.LotteryQueries;
 const first=query.begin('history?n=50&col=prize1');
 const second=query.begin('history?col=prize1&n=50');
@@ -49,8 +46,8 @@ assert.equal(query.read('history?n=50&col=prize1').data.data[0].number,'000001')
 assert(Object.isFrozen(query.read('history?n=50&col=prize1').data.data));
 const pending=query.begin('summary');query.invalidate();query.finish(pending,{latest:{date:'2026-10-01'}});
 assert.equal(query.read('summary'),null);
-const domain=query.begin('astra/automation');query.finish(domain,{phase:'error',error:'cache_missing'});
-assert.equal(query.read('astra/automation').status,'ready','domain errors are valid automation states');
+const domain=query.begin('automation/status');query.finish(domain,{phase:'error',error:'cache_missing'});
+assert.equal(query.read('automation/status').status,'ready','domain errors are valid automation states');
 const failure=query.begin('predict/all');query.finish(failure,{ok:false,error:'fixture failure'});
 assert.equal(query.read('predict/all').status,'error');
 assert.equal(query.read('predict/all').data,null);

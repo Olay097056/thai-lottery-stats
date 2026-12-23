@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import astra  # noqa: E402
+import draw_history  # noqa: E402
 import llm_god  # noqa: E402
 import main  # noqa: E402
 
@@ -74,12 +74,10 @@ class LlmGodLoopHookTest(unittest.TestCase):
         main._invalidate_dataframe()
         self.assertEqual(observed, [True], 'the sweep must run outside the mutex')
 
-    def test_isolation_from_rll(self):
-        """RLL and LLM GOD keep separate databases, protocols, and modules."""
-        import rll
-        self.assertNotEqual(llm_god.PROTOCOL, rll.PROTOCOL)
-        self.assertNotEqual(str(llm_god.DB), str(rll.DB))
+    def test_lock_is_initialized(self):
         self.assertIsInstance(llm_god._lock, type(threading.Lock()))
+
+
 
 
 class LlmGodResolveRealDataTest(unittest.TestCase):
@@ -89,7 +87,7 @@ class LlmGodResolveRealDataTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self._db = llm_god.DB
         llm_god.DB = Path(self.tmp.name) / 'llm_god.sqlite3'
-        self.history = astra.load_existing_astra_history()
+        self.history = draw_history.load_existing_history()
         self.target = llm_god.formula_forecast(
             self._next_open_target(), call_model=_stub_model)['target_date']
 
@@ -99,7 +97,7 @@ class LlmGodResolveRealDataTest(unittest.TestCase):
 
     def _next_open_target(self):
         from datetime import datetime, timedelta
-        today = datetime.now(astra.THAILAND_TZ).date()
+        today = datetime.now(draw_history.THAILAND_TZ).date()
         day = today + timedelta(days=1)
         while day.day not in (1, 16):
             day += timedelta(days=1)
@@ -125,7 +123,7 @@ class LlmGodResolveRealDataTest(unittest.TestCase):
 
 def _pool_row():
     """A cache row with a complete prize 1-5 pool, used to prove r_pool computes."""
-    return next((r for r in astra.load_existing_astra_history() if llm_god._pool_numbers(r)), None)
+    return next((r for r in draw_history.load_existing_history() if llm_god._pool_numbers(r)), None)
 
 
 def _stub_model(prompt, *, stage='select', max_tokens=None):

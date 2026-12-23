@@ -2,6 +2,14 @@
 
 const FORMULA_BT_WINDOWS=[50,100,200];
 
+const FORMULA_ACTIVE_TABS=['A','B','C','D','E','F','G','H','LLMGOD','ALL','BT'];
+function normalizeFormulaTab(tab){
+  const value=String(tab||'').trim().toUpperCase();
+  if(!value)return 'A';
+  return FORMULA_ACTIVE_TABS.includes(value)?value:'A';
+}
+window.normalizeFormulaTab=normalizeFormulaTab;
+
 const FORMULA_REQUIRED_COLUMNS=[
   ['prize1',6],['top3',3],['top2',2],['bottom2',2],
   ['front3_1',3],['front3_2',3],['back3_1',3],['back3_2',3],
@@ -266,16 +274,14 @@ function syncFormulaSnapshotButton(){
   const button=document.getElementById('f-save-snapshot');
   if(!button)return false;
   const state=LotteryUiState.formula;
-  const tab=state.activeTab||'A';
   const calculationPending=typeof window!=='undefined'&&!!window._formulaCalculationPending;
-  const selector=tab==='FANO'?'#formula-results-FANO .num-badge':'#formula-final .num-badge,#formula-results-ALL .num-badge';
+  const selector='#formula-final .num-badge,#formula-results-ALL .num-badge';
   const nodes=typeof document.querySelectorAll==='function'?[...document.querySelectorAll(selector)]:[];
-  const candidatePattern=tab==='FANO'?/^[0-9]{6}$/:/^[0-9]{1,6}$/;
+  const candidatePattern=/^[0-9]{1,6}$/;
   const candidateValues=nodes.map(node=>String(node.textContent||'').trim().replace(/\s+/g,''));
   const hasCandidates=candidateValues.some(value=>candidatePattern.test(value));
   let reason='';
-  if(tab==='ASTRA')reason='Astra มี Snapshot รายงานแยก';
-  else if(state.sourceStale)reason='ข้อมูลย้อนหลังอัปเดตแล้ว · โหลดข้อมูลล่าสุดและคำนวณใหม่ก่อนบันทึก';
+  if(state.sourceStale)reason='ข้อมูลย้อนหลังอัปเดตแล้ว · โหลดข้อมูลล่าสุดและคำนวณใหม่ก่อนบันทึก';
   else if(state.autoFillPending)reason='กำลังโหลดข้อมูลงวดก่อน';
   else if(calculationPending)reason='กำลังคำนวณสูตร';
   else if(!state.hasRun)reason='คำนวณสูตรก่อนจึงจะบันทึก Snapshot ได้';
@@ -285,7 +291,7 @@ function syncFormulaSnapshotButton(){
   const hint=document.getElementById('formula-snapshot-help');
   if(hint)hint.textContent=reason||'บันทึกผลสูตรที่คำนวณแล้วลงในประวัติ Snapshot';
   const run=document.getElementById('f-run-formulas');
-  if(run&&tab!=='ASTRA'){
+  if(run){
     run.disabled=Boolean(state.sourceStale||state.autoFillPending||calculationPending);
     run.title=state.sourceStale?'ข้อมูลย้อนหลังเปลี่ยนแล้ว · ใช้ปุ่มโหลดข้อมูลล่าสุดในข้อความเตือนด้านบน':'คำนวณผลจากข้อมูลในช่องและประวัติที่โหลดไว้';
   }
@@ -313,7 +319,6 @@ function markFormulaDataStale(message){
 window.markFormulaDataStale=markFormulaDataStale;
 async function recomputeFormulaAfterCacheRefresh(){
   const state=LotteryUiState.formula;
-  if(state.activeTab==='ASTRA')return loadSelectedAstraFormula({recompute:true});
   if(typeof window.confirm==='function'&&!window.confirm('โหลดข้อมูลล่าสุดและแทนเลขในช่องด้วยผลรางวัลของงวดก่อนล่าสุด แล้วคำนวณสูตรใหม่หรือไม่?'))return false;
   const epoch=Number(LotteryUiState.health.dataEpoch)||0;
   state.hasRun=false;
@@ -335,7 +340,7 @@ function _clearFormulaResults(msg=''){
     window._formulaCalculationRequestId=(Number(window._formulaCalculationRequestId)||0)+1;
     window._formulaCalculationPending=false;
   }
-  ['A','B','C','D','F','G','H','E','ALL','FANO','RLL'].forEach(k=>{
+  ['A','B','C','D','F','G','H','E','ALL','LLMGOD'].forEach(k=>{
     const el=document.getElementById('formula-results-'+k);
     if(el)el.innerHTML='';
   });
@@ -368,8 +373,8 @@ function setFormulaLoading(msg='กำลังโหลดข้อมูลส
 }
 
 async function initFormulaPage(){
+  LotteryUiState.formula.activeTab=normalizeFormulaTab(LotteryUiState.formula.activeTab);
   updateFormulaTargetDisplay();
-  if(LotteryUiState.formula.activeTab==='ASTRA'){switchFormulaTab('ASTRA');return;}
   _bindFormulaInputSanitizers();
   // populate f-target-date from history
   const sel=document.getElementById('f-target-date');
@@ -458,8 +463,7 @@ function _bindFormulaEmptyActions(){
 }
 
 function switchFormulaTab(tab){
-  const mainPanel=document.getElementById('pred-main-tab-formula');
-  if(mainPanel)mainPanel.classList.toggle('astra-selected',tab==='ASTRA');
+  tab=normalizeFormulaTab(tab);
   LotteryUiState.formula.activeTab=tab;
   document.querySelectorAll('.ftab-btn').forEach(btn=>{
     const on=btn.dataset.ftab===tab;
@@ -468,10 +472,8 @@ function switchFormulaTab(tab){
   });
   // sync the native group selector with the currently exposed result group.
   const groupSel=document.getElementById('ftab-group-select');
-  const astraVersionControl=document.getElementById('astra-version-control');
-  if(astraVersionControl)astraVersionControl.hidden=tab!=='ASTRA';
   if(groupSel){
-    const isGroup=['A','B','C','D','F','G','H','E','I','J','HM','ASTRA','FANO','RLL','LLMGOD'].includes(tab);
+    const isGroup=['A','B','C','D','F','G','H','E','LLMGOD'].includes(tab);
     groupSel.value=isGroup?tab:'';
     groupSel.classList.toggle('ftab-select-active',isGroup);
     if(isGroup)groupSel.setAttribute('aria-controls','formula-results-'+tab);
@@ -491,10 +493,8 @@ function switchFormulaTab(tab){
     panel.classList.add('active');
   }
   const tools=document.getElementById('formula-tools');
-  if(tools)tools.classList.toggle('active',LotteryUiState.formula.hasRun&&tab!=='BT'&&tab!=='ASTRA');
-  if(tab==='BT'&&typeof FirstPrizeFeature!=='undefined')FirstPrizeFeature.board('formula-astra-prospective-board');
-  if(tab!=='BT'&&tab!=='ASTRA')filterFormulaCards();
-  if(typeof window!=='undefined'&&typeof window.syncAstraRunButton==='function')window.syncAstraRunButton();
+  if(tools)tools.classList.toggle('active',LotteryUiState.formula.hasRun&&tab!=='BT');
+  if(tab!=='BT')filterFormulaCards();
   syncFormulaSnapshotButton();
 }
 
@@ -511,13 +511,11 @@ function _setFormulaAutoFillPending(pending){
     window._formulaCalculationRequestId=(Number(window._formulaCalculationRequestId)||0)+1;
     window._formulaCalculationPending=false;
   }
-  const astraSelected=LotteryUiState.navigation.predictionTab==='formula'&&LotteryUiState.formula.activeTab==='ASTRA';
   ['f-run-formulas','f-save-snapshot','f-load-formula','f-prize1','f-top3','f-bottom2','f-front3-1','f-front3-2','f-back3-1','f-back3-2','f-drawday'].forEach(id=>{
     const el=document.getElementById(id);
-    if(el&&!(id==='f-run-formulas'&&astraSelected))el.disabled=LotteryUiState.formula.autoFillPending||
+    if(el)el.disabled=LotteryUiState.formula.autoFillPending||
       (LotteryUiState.formula.sourceStale&&id!=='f-load-formula');
   });
-  if(typeof window!=='undefined'&&typeof window.syncAstraRunButton==='function')window.syncAstraRunButton();
   syncFormulaSnapshotButton();
 }
 
@@ -543,7 +541,7 @@ async function autoFillFormula(clearStaleInputs=false,prefetchedHistoryRows=null
   }else{
     try{
       // prize-history (ไม่ใช่ history) เพราะมีคอลัมน์เดียวกันครบ + near1/prize2-5
-      // เพิ่มเติม (จำเป็นสำหรับจักรพรรดิ กลุ่ม I ที่ใช้ pool รางวัล 1-5)
+      // เพิ่มเติม
       const h=await api('prize-history?n=500',{suppressNetworkToast:true,suppressSpinnerAnnouncement:true});
       if(requestId!==LotteryUiState.formula.autoFillRequestId)return false;
       if(h?.error||h?.detail){
@@ -567,7 +565,7 @@ async function autoFillFormula(clearStaleInputs=false,prefetchedHistoryRows=null
     showFormulaManualInput();
     return false;
   }
-  LotteryServerData.formula.history=rows; // cache for Claude/Codex/จักรพรรดิ formulas
+  LotteryServerData.formula.history=rows; // cache for Codex formulas
 
   let prev=null;
   if(targetDateStr){
@@ -804,7 +802,7 @@ function _mkFormulaCard(title, source, steps, highlights, note='', trust=null){
   const target=_formulaTargetLabel(title,source,highlights);
   const count=highlights.length?`${highlights.length} ชุด`:'ชุดคำนวณเฉพาะ';
   const quality=_formulaQualityBadges(title,source,highlights);
-  const stepsLabel=String(source||"").startsWith("HM")?"วิธีคำนวณและข้อจำกัด":"ดูวิธีคำนวณ";
+  const stepsLabel="ดูวิธีคำนวณ";
   const noteHtml=(badges&&note)?`<div style="font-size:.72rem;color:var(--text3);font-style:italic;margin-top:6px">${note}</div>`:'';
   const trustHtml=trust?`<span class="trust-badge">${trust}</span>`:'';
   return `<div class="card formula-card" data-group="${group}">
@@ -835,8 +833,6 @@ function _formulaQualityBadges(title,source,highlights=[]){
 
 function _formulaGroupKey(source,title=''){
   const s=String(source||title||'').trim();
-  if(s.startsWith('FANO.'))return 'FANO';
-  if(s.startsWith('RLL'))return 'RLL';
   if(s.startsWith('LLM GOD'))return 'LLMGOD';
   if(s.startsWith('A.'))return 'A';
   if(s.startsWith('B.'))return 'B';
@@ -846,13 +842,11 @@ function _formulaGroupKey(source,title=''){
   if(s.startsWith('F.'))return 'F';
   if(s.startsWith('G.'))return 'G';
   if(s.startsWith('H.'))return 'H';
-  if(s.startsWith('HM'))return 'HM';
   if(title.startsWith('X'))return 'F';
   return 'A';
 }
 
 function _formulaTargetLabel(title,source,highlights=[]){
-  if(title.startsWith('RLL'))return 'Target: รางวัลที่ 1 ตรง 6 หลัก';
   if(title.startsWith('LLM GOD V10')) return 'Target: รางวัลที่ 1 ตรง 6 หลัก';
   if(title.startsWith('LLM GOD V9'))return 'Target: รางวัลที่ 1 ตรง 6 หลัก';
   if(title.startsWith('LLM GOD V8'))return 'Target: รางวัลที่ 1 ตรง 6 หลัก';
@@ -888,7 +882,7 @@ function _groupFormulaCards(cards){
   return groups;
 }
 
-function _renderFormulaSummary({grouped,codexCards,patternCards=[],eCards,imperialCards,tycoonCards,hermesCards,fanoCards=0,rllCards=0,llmGodCards=0,targetDate}){
+function _renderFormulaSummary({grouped,codexCards,patternCards=[],eCards,llmGodCards=0,targetDate}){
   const el=document.getElementById('formula-summary');
   if(!el)return;
   const counts={
@@ -900,11 +894,6 @@ function _renderFormulaSummary({grouped,codexCards,patternCards=[],eCards,imperi
     H:grouped.H.length,
     F:codexCards.length+patternCards.length,
     E:eCards.length,
-    I:(imperialCards||[]).length,
-    J:(tycoonCards||[]).length,
-    HM:(hermesCards||[]).length,
-    FANO:fanoCards,
-    RLL:rllCards,
     LLMGOD:llmGodCards,
   };
   const total=Object.values(counts).reduce((a,b)=>a+b,0);
@@ -917,10 +906,6 @@ function _renderFormulaSummary({grouped,codexCards,patternCards=[],eCards,imperi
     ['สูตรทั้งหมด',total,'รวมทุกหมวดที่คำนวณแล้ว'],
     ['สูตร 2 ตัว',counts.A+counts.B+counts.E,'พื้นบ้าน · Lottery+ · สายมู'],
     ['สูตร 3 ตัว/รางวัล',counts.C+counts.D+counts.F+counts.G+counts.H,'พิชิตโชค · Arithmetic · Rolling Stats · Pattern Link · แม่นขั้นเทพ · มิสเตอร์ซี'],
-    ['สูตร 6 ตัว (pool 1-5)',counts.I,'จักรพรรดิ'],
-    ['สูตร Hermes (pool 1-4)',counts.HM,'Hermes · ทดลอง'],
-    ['รางวัลที่ 1 · สมมติฐาน',counts.FANO,'ระนาบฟาโน v4 + v5 · แยกจาก Picks · เลือก 2 เลขจากโมเดลย้อนหลัง'],
-    ['RLL · LLM สด',counts.RLL,'เรียนจากจำนวนหลักที่ตรง ไม่ใช่เงินรางวัล · ยังไม่มีหลักฐาน'],
     ['LLM GOD · V10',counts.LLMGOD,'เทียบรางวัลที่ 1 งวดเดียวกัน · 5 เลขต่อรุ่น · ยังไม่มีหลักฐานว่าเหนือการสุ่ม'],
   ].map(([label,value,sub])=>`<div class="formula-summary-item"><div class="formula-summary-label">${label}</div><div class="formula-summary-value">${value}</div><div class="formula-summary-sub">${sub}</div></div>`).join('');
   el.classList.add('active');

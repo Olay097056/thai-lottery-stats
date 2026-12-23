@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
-import astra
+import draw_history
 import llm_god as god
 import llm_god_v3 as v3
 import llm_god_v4 as v4
@@ -19,11 +19,11 @@ class Research(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         for m in (patch.object(god,'DB',Path(tmp.name)/'test.db'),
-                  patch.object(astra,'load_existing_astra_history',side_effect=AssertionError('cache')),
+                  patch.object(draw_history,'load_existing_history',side_effect=AssertionError('cache')),
                   patch.object(god,'_call_model',side_effect=AssertionError('provider'))):
             m.start()
             self.addCleanup(m.stop)
-        self.now = datetime(2031,1,1,12,tzinfo=astra.THAILAND_TZ)
+        self.now = datetime(2031,1,1,12,tzinfo=draw_history.THAILAND_TZ)
         self.day = '2031-01-01'
 
     def test_genetic(self):
@@ -120,7 +120,7 @@ class Research(unittest.TestCase):
         self.assertTrue(0<c['rank_p']<=1)
 
     def test_cache_event_without_v2(self):
-        now = datetime.now(astra.THAILAND_TZ)-timedelta(days=6)
+        now = datetime.now(draw_history.THAILAND_TZ)-timedelta(days=6)
         day = (now.date()+timedelta(days=1)).isoformat()
         v4.forecast(day,lambda:now)
         synthetic = [dict(date=day,prize1='000001')]
@@ -134,7 +134,7 @@ class Research(unittest.TestCase):
         from main import app
         client = TestClient(app)
         self.addCleanup(client.close)
-        day = (datetime.now(astra.THAILAND_TZ).date()+timedelta(days=10)).isoformat()
+        day = (datetime.now(draw_history.THAILAND_TZ).date()+timedelta(days=10)).isoformat()
         res = client.get('/api/llm-god/v4',params={'date':day})
         self.assertEqual(res.status_code,200,res.text)
         self.assertEqual(res.json()['protocol'],'llm-god-v4')

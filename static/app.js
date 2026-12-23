@@ -72,7 +72,6 @@ document.querySelectorAll('.nav-item').forEach(item=>{
   item.addEventListener('click',()=>showPage(item.dataset.page));
 });
 function switchPredTab(tab,options={}){
-  if(tab==='astra')return showAstraFormulaView();
   LotteryUiState.navigation.predictionTab=tab;
   syncPrimaryRunAction(tab);
   ['predict','formula','decision','oldver'].forEach(t=>{
@@ -89,7 +88,6 @@ function switchPredTab(tab,options={}){
   else if(tab==='decision'){ loadDecisionCenter(); }
   else if(tab==='oldver'){ loadDecisionCenterOld(); }
   else { renderPageSnapshots('predict'); }
-  syncAstraRunButton();
 }
 window.switchPredTab=switchPredTab;
 
@@ -131,7 +129,7 @@ function restorePageLocation(){
   LotteryUiState.navigation.restoringPageLocation=true;
   try{
     const [route,tab]=window.location.hash.replace(/^#/,'').split('/');
-    const predTabs=['predict','formula','decision','oldver','astra'];
+    const predTabs=['predict','formula','decision','oldver'];
     if(route==='predict'){
       showPage('predict');
       switchPredTab(predTabs.includes(tab)?tab:'predict');
@@ -160,7 +158,7 @@ function syncPrimaryRunAction(tab=LotteryUiState.navigation.predictionTab){
   if(!button)return;
   const labels={predict:'ทำนายทุกประเภท',formula:'คำนวณสูตร',decision:'คำนวณสรุปงวดนี้',oldver:'คำนวณรุ่นเดิม'};
   button.textContent=labels[tab]||'รันมุมมองนี้';
-  // Formula and astra already have local primary actions beside their controls.
+  // Formula already has a local primary action beside its controls.
   button.hidden=tab==='formula';
 }
 
@@ -196,8 +194,6 @@ function _setSelectValueKeepingOptions(id,value){
 
 function syncSharedDrawDate(value,userAction=false){
   if(LotteryUiState.navigation.sharedDateSyncing)return;
-  // Invalidate before the userAction/visibility guards, including startup/date resets.
-  invalidateAstra(value);
   if(typeof resetReportDrafts==='function')resetReportDrafts();
   if(!value)return;
   LotteryUiState.navigation.sharedDateSyncing=true;
@@ -207,12 +203,7 @@ function syncSharedDrawDate(value,userAction=false){
   if(typeof updateFormulaTargetDisplay==='function')updateFormulaTargetDisplay();
   LotteryUiState.navigation.sharedDateSyncing=false;
   if(!userAction)return;
-  if(LotteryUiState.navigation.predictionTab==='formula'&&LotteryUiState.formula.activeTab==='ASTRA'){
-    // A changed target may load an existing v1 snapshot, but never infer without Calculate.
-    if(LotteryUiState.navigation.page==='predict'&&getSelectedAstraVersion()==='astra-v1')return loadAstra({statusOnly:true});
-    return;
-  }
-  else if(LotteryUiState.navigation.predictionTab==='formula')autoFillFormula(true);
+  if(LotteryUiState.navigation.predictionTab==='formula')autoFillFormula(true);
   else if(LotteryUiState.navigation.predictionTab==='decision')loadDecisionCenter();
   else if(LotteryUiState.navigation.predictionTab==='oldver')loadDecisionCenterOld();
 }
@@ -231,14 +222,11 @@ window.applySharedLotteryFocus=applySharedLotteryFocus;
 
 function runSharedPrimaryAction(){
   if(LotteryUiState.navigation.predictionTab==='formula'){
-    if(LotteryUiState.formula.activeTab==='ASTRA')return runAllFormulas({userInitiated:true});
     autoFillFormula().then(ok=>{if(ok)runAllFormulas();});
   }else if(LotteryUiState.navigation.predictionTab==='decision'){
     loadDecisionCenter();
   }else if(LotteryUiState.navigation.predictionTab==='oldver'){
     loadDecisionCenterOld();
-  }else if(LotteryUiState.navigation.predictionTab==='astra'){
-    return getSelectedAstraVersion()==='astra-sigma'?loadAstraSigma({recompute:true}):loadAstra({recompute:true});
   }else{
     loadPredict();
   }

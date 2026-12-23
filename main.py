@@ -22,6 +22,7 @@ from datetime import datetime
 from urllib.parse import urlsplit
 from data_status import read_cache_health, prediction_provenance
 from thai_time import thailand_now_naive
+from draw_cache_worker import DrawCacheWorker
 
 from scraper import load_data, get_cache_info, incremental_update
 from analyzer import (
@@ -42,14 +43,14 @@ from watchlist import (
 
 @asynccontextmanager
 async def _lifespan(application):
-    worker = _create_astra_automation()
-    application.state.astra_automation = worker
+    worker = _create_draw_cache_worker()
+    application.state.draw_cache_worker = worker
     worker.start()
     try:
         yield
     finally:
         if not await asyncio.to_thread(worker.stop):
-            logging.getLogger(__name__).warning('astra worker did not finish within shutdown timeout')
+            logging.getLogger(__name__).warning('draw cache worker did not finish within shutdown timeout')
 
 
 app = FastAPI(title="Lottery Stats API", version="2.0", lifespan=_lifespan)
@@ -60,87 +61,6 @@ class FirstPrizeSubmission(BaseModel):
     numbers: list[str]
     settings: dict = {}
     provenance: dict = {}
-
-
-@app.get('/api/fano/formula')
-def api_fano_formula(
-    date: str = Query(...),
-    version: str = Query('fano-v4-variable-neighborhood-cover'),
-):
-    import astra
-    import fano
-    try:
-        return fano.formula_forecast(date, version=version)
-    except (ValueError, astra.AstraInputError):
-        raise HTTPException(422, detail='ระนาบฟาโนต้องมีข้อมูลรางวัลที่ 1 ก่อนวันเป้าหมายอย่างน้อย 20 งวด')
-    except astra.AstraCacheError:
-        raise HTTPException(503, detail='อ่านประวัติรางวัลจากแคชเดิมไม่ได้')
-
-
-@app.get('/api/fano/backtest')
-def api_fano_backtest(
-    targets: str = Query(...),
-    version: str = Query('fano-v4-variable-neighborhood-cover'),
-):
-    import astra
-    import fano
-    try:
-        target_dates = targets.split(',')
-        return fano.formula_backtest_forecasts(target_dates, version=version)
-    except (ValueError, astra.AstraInputError):
-        raise HTTPException(422, detail='รายการวันเป้าหมาย Backtest ของระนาบฟาโนไม่ถูกต้อง')
-    except astra.AstraCacheError:
-        raise HTTPException(503, detail='อ่านประวัติรางวัลจากแคชเดิมไม่ได้')
-
-
-@app.get('/api/rll/formula')
-def api_rll_formula(date: str = Query(...)):
-    import astra
-    import rll
-    try:
-        return rll.formula_forecast(date)
-    except rll.ClosedTarget:
-        # A closed draw is not a data problem. Saying "needs 20 prior draws" for it sent the owner
-        # looking for history that was never missing, so the two answers stay separate.
-        raise HTTPException(422, detail='งวดนี้ผ่านเวลาออกผลแล้ว — สูตร RLL บันทึกคำทำนายได้ถึง 16:00 ของวันออกผล')
-    except astra.AstraInputError as exc:
-        # astra's own messages are Thai and specific (date format, duplicate rows); pass them through
-        # rather than replacing a format error with a story about missing history.
-        raise HTTPException(422, detail=str(exc))
-    except ValueError:
-        raise HTTPException(422, detail='สูตร RLL ต้องมีข้อมูลรางวัลที่ 1 ก่อนวันเป้าหมายอย่างน้อย 20 งวด')
-    except astra.AstraCacheError:
-        raise HTTPException(503, detail='อ่านประวัติรางวัลจากแคชเดิมไม่ได้')
-
-
-@app.get('/api/rll/state')
-def api_rll_state():
-    import rll
-    return rll.state()
-
-
-@app.get('/api/rll/research')
-def api_rll_research():
-    """Frozen outcome of the offline hypothesis search (ADR-0010).
-
-    Served from a committed JSON file, never computed on request: the number is evidence, not a live
-    measurement, and it must not drift because someone restarted the server.
-    """
-    path = Path(__file__).resolve().parent / 'data' / 'rll_research_summary.json'
-    try:
-        payload = json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {'ok': True, 'available': False}
-    return {'ok': True, 'available': True, **payload}
-
-
-@app.post('/api/rll/resolve')
-def api_rll_resolve(date: str = Query(...), prize1: str = Query(...)):
-    import rll
-    try:
-        return rll.resolve(date, prize1)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc))
 
 
 @app.get('/api/llm-god/v8')
@@ -220,8 +140,8 @@ def api_llm_god_formula(date: str = Query(...)):
     Deliberately never blocks: four model calls take 36-104 seconds, which is longer than a page will wait.
     The pipeline writes its record in the background and the next read serves it.
     """
-    import astra
     import llm_god
+    from draw_history import DrawInputError, DrawCacheError
     try:
         return llm_god.ensure_precomputed(date)
     except llm_god.ClosedTarget:
@@ -229,11 +149,11 @@ def api_llm_god_formula(date: str = Query(...)):
         # weeks in RLL, so a closed draw never borrows the "not enough data" sentence.
         raise HTTPException(422, detail='งวดนี้ผ่านเวลาออกผลแล้ว — สูตร LLM GOD บันทึกคำทำนายได้ถึง 16:00 '
                                         'ของวันออกผล และจะไม่คำนวณย้อนหลังให้งวดที่ออกผลแล้ว')
-    except astra.AstraInputError as exc:
+    except DrawInputError as exc:
         raise HTTPException(422, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc))
-    except astra.AstraCacheError:
+    except DrawCacheError:
         raise HTTPException(503, detail='อ่านประวัติรางวัลจากแคชเดิมไม่ได้')
 
 
@@ -273,32 +193,24 @@ def api_llm_god_resolve(date: str = Query(...), prize1: str = Query(...)):
 @app.get('/api/first-prize')
 def api_first_prize_board():
     import first_prize
+    from draw_history import DrawCacheError
     try:
         return first_prize.board()
-    except (ValueError, OSError, first_prize.sqlite3.Error, first_prize.astra.AstraCacheError):
+    except (ValueError, OSError, first_prize.sqlite3.Error, DrawCacheError):
         raise HTTPException(503, detail='ไม่สามารถอ่านทะเบียนหรือผลรางวัลจากแคชเดิมได้')
 
 
 @app.post('/api/first-prize/register')
 def api_first_prize_register(body: FirstPrizeSubmission):
     import first_prize
-    if body.method.startswith(('astra-', 'sigma-', 'fano-v')):
+    from draw_history import DrawInputError
+    if body.method.startswith(('astra-', 'sigma-', 'fano-', 'rll-')):
         raise HTTPException(422, detail='วิธีทดลอง Astra, Sigma และระนาบฟาโน ต้องลงทะเบียนผ่านการคำนวณบนเซิร์ฟเวอร์')
     try:
         return first_prize.register(body.target_date, body.method, body.numbers, body.settings, body.provenance)
-    except (ValueError, first_prize.astra.AstraInputError):
+    except (ValueError, DrawInputError):
         raise HTTPException(422, detail='ต้องเป็นงวดอนาคตและมีเลข 6 หลักไม่ซ้ำอย่างน้อย 5 ชุด')
 
-
-@app.post('/api/first-prize/experiment')
-def api_first_prize_experiment(date: str = Query(...)):
-    import first_prize
-    try:
-        return first_prize.experiment(date)
-    except (ValueError, first_prize.astra.AstraInputError):
-        raise HTTPException(422, detail='เลือกงวดอนาคตและตรวจว่ามีข้อมูลก่อนงวดอย่างน้อย 20 งวด')
-    except first_prize.astra.AstraCacheError:
-        raise HTTPException(503, detail='อ่านแคชเดิมไม่ได้ ไม่มีการรีเฟรชข้อมูล')
 
 PREDICT_ALL_SHARED_WEIGHTS = dict(PREDICT_NUMBERS_DEFAULT_WEIGHTS)
 
@@ -623,12 +535,11 @@ def api_summary():
     }
 
 
-def _create_astra_automation():
+def _create_draw_cache_worker():
     import os
-    from astra_automation import Automation
-    return Automation(BASE_DIR / 'lottery_cache.csv', BASE_DIR / 'astra_runtime' / 'automation.sqlite3',
-                      enabled=os.environ.get('ASTRA_AUTO_ENABLED', '1') != '0',
-                      on_cache_change=_invalidate_dataframe)
+    return DrawCacheWorker(BASE_DIR / 'lottery_cache.csv',
+                           on_cache_change=_invalidate_dataframe,
+                           enabled=os.environ.get('ASTRA_AUTO_ENABLED', '1') != '0')
 
 
 def _invalidate_dataframe():
@@ -636,26 +547,7 @@ def _invalidate_dataframe():
     with _df_mutex:
         _df_cache = None
         _df_signature = None
-    _resolve_rll_after_cache_change()
     _resolve_llm_god_after_cache_change()
-
-
-def _resolve_rll_after_cache_change():
-    """Score any stored RLL forecast whose draw just landed. Never raises into the caller.
-
-    `resolve` is the only way a reward reaches the bandit, so a draw that lands while nobody posts to
-    /api/rll/resolve leaves the arms at n = 0 and the "learning" claim untested. The automation's
-    cache-write hook is the one place that knows a result arrived, so the sweep runs here; a failure
-    must never break the cache update, hence the blanket guard.
-    """
-    try:
-        import rll
-        rows = rll.resolve_pending()
-        resolved = [r for r in rows if r.get('status') == 'resolved']
-        if resolved:
-            print('rll: resolved ' + ', '.join(f'{r["target_date"]} r={r["r"]}' for r in resolved), flush=True)
-    except Exception as exc:                      # pragma: no cover - defensive by design
-        print(f'rll: reward sweep skipped ({exc})', flush=True)
 
 
 def _resolve_llm_god_after_cache_change():
@@ -675,69 +567,6 @@ def _resolve_llm_god_after_cache_change():
                   flush=True)
     except Exception as exc:                      # pragma: no cover - defensive by design
         print(f'llm-god: reward sweep skipped ({exc})', flush=True)
-
-
-@app.get("/api/astra/automation")
-def api_astra_automation(date: str | None = Query(None)):
-    from astra_storage import canonical_date
-    if date is not None:
-        try:
-            canonical_date(date)
-        except ValueError:
-            raise HTTPException(status_code=400, detail='date must use canonical YYYY-MM-DD') from None
-    worker = getattr(app.state, 'astra_automation', None)
-    if worker is None:
-        worker = _create_astra_automation()  # Read-only fallback outside ASGI lifespan.
-    return JSONResponse(worker.status(date), headers={'Cache-Control': 'no-store'})
-
-
-@app.get("/api/predict/astra")
-def api_predict_astra(date: str = Query(...)):
-    """Future-only astra inference; deliberately bypasses all refresh-capable loaders."""
-    import astra
-
-    generated_at = datetime.now(astra.THAILAND_TZ)
-    try:
-        astra.validate_astra_target_date(date, generated_at=generated_at)
-        history = astra.load_existing_astra_history()
-        report = astra.build_astra_report(history, date, generated_at=generated_at)
-    except astra.AstraInputError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail="astra requires a canonical future Thailand date and valid dated history",
-        ) from exc
-    except astra.AstraCacheError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="astra local cache is missing or unreadable; no refresh was attempted",
-        ) from exc
-    report["source"] = "existing_local_cache"
-    return report
-
-
-@app.get("/api/predict/astra-sigma")
-def api_predict_astra_sigma(date: str = Query(...)):
-    """Future-only Astra-Σ inference through the existing read-only cache loader."""
-    import astra
-    import astra_sigma
-
-    generated_at = datetime.now(astra.THAILAND_TZ)
-    try:
-        astra.validate_astra_target_date(date, generated_at=generated_at)
-        history = astra.load_existing_astra_history()
-        report = astra_sigma.build_astra_sigma_report(history, date, generated_at=generated_at)
-    except astra.AstraInputError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail="Astra-Σ requires a canonical future Thailand date and valid dated history",
-        ) from exc
-    except astra.AstraCacheError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="Astra-Σ local cache is missing or unreadable; no refresh was attempted",
-        ) from exc
-    report["source"] = "existing_local_cache"
-    return report
 
 
 @app.get("/api/predict/prize1")
@@ -974,7 +803,7 @@ def api_cache_info():
 @app.post("/api/refresh")
 def api_refresh():
     global _df_cache, _df_signature
-    from astra_storage import StorageError, writer_lock
+    from draw_cache_storage import StorageError, writer_lock
     try:
         with _df_mutex, writer_lock(BASE_DIR / 'astra_runtime' / 'cache.lock') as acquired:
             if not acquired:
@@ -984,7 +813,6 @@ def api_refresh():
             rows = int(len(_df_cache))
         # Outside the lock: /api/refresh is the second cache-write path (the automation hook is the
         # other), and a draw that lands through the button must close the reward loop too.
-        _resolve_rll_after_cache_change()
         _resolve_llm_god_after_cache_change()
         return {"status": "ok", "rows": rows}
     except StorageError:

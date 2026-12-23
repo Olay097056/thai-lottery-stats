@@ -5,7 +5,8 @@ repeats in any position across the set (pairwise Hamming distance 6)."""
 from datetime import datetime
 import hashlib, json, math
 import numpy as np
-import astra, llm_god as god, llm_god_v5 as v5
+from thai_time import THAILAND_TZ
+import llm_god as god, llm_god_v5 as v5
 import omega_memory
 VERSION = 'llm-god-v10'; NAMES = ('v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9'); TABLES = ('god_v3_pairs', 'god_v4', 'god_v5', 'god_v6', 'god_v7', 'god_v8', 'god_v9')
 SELECTION = 'spread-v1'
@@ -87,7 +88,7 @@ def _comparison(db):
     return dict(draws=len(rows), hits=hits, control_hits=control_hits, mrr=(sum(mrrs) / len(mrrs) if mrrs else None), log_loss=(sum(losses) / len(losses) if losses else None), summary=omega_memory.summary(db))
 comparison = _comparison
 def forecast(day, clock=None):
-    date = god._canonical_target(day); target = date.isoformat(); now = clock() if clock else datetime.now(astra.THAILAND_TZ)
+    date = god._canonical_target(day); target = date.isoformat(); now = clock() if clock else datetime.now(THAILAND_TZ)
     with god.connection() as db:
         setup(db); row = db.execute('SELECT forecast,result FROM god_v10 WHERE day=?', (target,)).fetchone()
         if row is None:
@@ -98,7 +99,7 @@ def forecast(day, clock=None):
             weights = _weights(db, target, inputs); probs = _mixed(inputs, weights)
             seed = int(hashlib.sha256((VERSION + target).encode()).hexdigest()[:12], 16); control_seed = int(hashlib.sha256((VERSION + 'control' + target).encode()).hexdigest()[:12], 16)
             numbers = spread(probs, seed); control = spread(np.full((6, 10), 0.1), control_seed)
-            now = clock() if clock else datetime.now(astra.THAILAND_TZ)
+            now = clock() if clock else datetime.now(THAILAND_TZ)
             if not god._target_is_open(date, now): raise god.ClosedTarget(day)
             frozen = dict(protocol=VERSION, target_date=target, registered_at=now.isoformat(), seed=seed, control_seed=control_seed, training=training, sources=len(inputs), inputs=inputs, probs=probs.tolist(), weights=weights, control=control, numbers=numbers, selection=SELECTION, control_selection=SELECTION)
             db.execute('INSERT OR IGNORE INTO god_v10(day,forecast) VALUES (?,?)', (target, json.dumps(frozen)))
@@ -107,7 +108,7 @@ def forecast(day, clock=None):
         from omega_status import snapshot
         return dict(ok=True, omega=snapshot(), status='ok', protocol=payload['protocol'], target_date=payload['target_date'], numbers=payload['numbers'], sources=payload.get('sources', len(payload.get('inputs', {}))), training=payload['training'], result=(json.loads(row[1]) if row[1] else None), comparison=_comparison(db))
 def settle(results, now=None):
-    now = now or datetime.now(astra.THAILAND_TZ)
+    now = now or datetime.now(THAILAND_TZ)
     with god.connection() as db:
         setup(db)
         for day, raw in db.execute('SELECT day,forecast FROM god_v10 WHERE result IS NULL').fetchall():
@@ -122,7 +123,7 @@ def settle(results, now=None):
             db.execute('UPDATE god_v10 SET result=? WHERE day=? AND result IS NULL', (json.dumps(dict(actual=actual, hit=hit, rank=rank, audit=omega_memory.audit(frozen, actual))), day))
 def reselect_pending(db, now=None):
     """Migrate unsettled pre-spread-v1 rows to spread-v1 in place; old numbers stay as prior_*."""
-    now = now or datetime.now(astra.THAILAND_TZ)
+    now = now or datetime.now(THAILAND_TZ)
     setup(db); changed = []
     for day, raw in db.execute('SELECT day,forecast FROM god_v10 WHERE result IS NULL ORDER BY day').fetchall():
         frozen = _decode(raw)

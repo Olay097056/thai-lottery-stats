@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import astra  # noqa: E402
+import draw_history  # noqa: E402
 import llm_god  # noqa: E402
 
 FIVE = ['111111', '222222', '333333', '444444', '555555']
@@ -89,9 +89,9 @@ class V2Test(Base):
         history = [draw(f'2029-01-{i:02}', '777777') for i in range(1, 25)]
         with llm_god.connection() as db:
             db.execute("INSERT INTO llm_god_arms VALUES ('llm-god-v1', ?, 99, 99)", (llm_god.ARM_ORDER[0],))
-        with patch.object(astra, 'load_existing_astra_history', return_value=history):
+        with patch.object(draw_history, 'load_existing_history', return_value=history):
             for i, first in enumerate(('111110', '111111')):
-                now = datetime(2030, 1, 1 + 15*i, 10, tzinfo=astra.THAILAND_TZ)
+                now = datetime(2030, 1, 1 + 15*i, 10, tzinfo=draw_history.THAILAND_TZ)
                 day = now.date().isoformat()
                 pred = llm_god.formula_forecast(day, now=now, call_model=fake_model)
                 self.assertEqual(pred['exact_first']['resolved'], i)
@@ -114,7 +114,7 @@ class PoolTest(Base):
     """The 168 constant the backtest baseline uses has to be the pool the module builds."""
 
     def test_pool_is_exactly_168_distinct_numbers(self):
-        history = astra.load_existing_astra_history()
+        history = draw_history.load_existing_history()
         row = next(r for r in history if llm_god._pool_numbers(r))
         pool = llm_god._pool_numbers(row)
         self.assertEqual(len(pool), 168)
@@ -122,7 +122,7 @@ class PoolTest(Base):
         self.assertEqual(llm_god.POOL_SIZE, 168)
 
     def test_incomplete_pool_is_none_not_shorter(self):
-        history = astra.load_existing_astra_history()
+        history = draw_history.load_existing_history()
         row = next(r for r in history if llm_god._pool_numbers(r))
         broken = dict(row)
         broken['prize5'] = ' '.join(['111111'] * 99)
@@ -135,8 +135,8 @@ class PoolTest(Base):
         """This is the defect the arena found: 0.388 over 462 draws was a literal no code reproduced."""
         self.assertFalse(hasattr(llm_god, 'EXPECTED_HITS'),
                          'the expected-hits figure must not exist as a module constant')
-        history = astra.load_existing_astra_history()
-        window = astra._history_window(history, date(2100, 1, 1), date.today(), max_draws=None)
+        history = draw_history.load_existing_history()
+        window = draw_history.history_window(history, date(2100, 1, 1), date.today(), max_draws=None)
         draws, mean_size, expected = llm_god._corpus_stats(llm_god._pool_draws(window))
         self.assertGreater(draws, 400)
         self.assertAlmostEqual(mean_size, 167.98, places=2)
@@ -191,9 +191,9 @@ class ArmTest(Base):
             self.assertIn(llm_god.ARMS[arm]['size'], llm_god.SIZES)
 
     def test_every_arm_gets_a_distinct_factsheet(self):
-        history = astra.load_existing_astra_history()
-        window = astra._history_window(history, datetime.now(astra.THAILAND_TZ).date() + timedelta(days=30),
-                                       datetime.now(astra.THAILAND_TZ).date())
+        history = draw_history.load_existing_history()
+        window = draw_history.history_window(history, datetime.now(draw_history.THAILAND_TZ).date() + timedelta(days=30),
+                                       datetime.now(draw_history.THAILAND_TZ).date())
         pools = llm_god._pool_draws(window)
         sheets = {a: tuple(llm_god._analysis_factsheet(a, pools)) for a in llm_god.ANALYSIS_ARM_SPEC}
         for analysis, facts in sheets.items():
@@ -201,11 +201,11 @@ class ArmTest(Base):
         self.assertEqual(len(set(sheets.values())), 4, 'two analyses produced identical factsheets')
 
     def test_arm_choice_is_deterministic_per_target(self):
-        history = astra.load_existing_astra_history()
-        window = astra._history_window(history, datetime.now(astra.THAILAND_TZ).date() + timedelta(days=30),
-                                       datetime.now(astra.THAILAND_TZ).date())
+        history = draw_history.load_existing_history()
+        window = draw_history.history_window(history, datetime.now(draw_history.THAILAND_TZ).date() + timedelta(days=30),
+                                       datetime.now(draw_history.THAILAND_TZ).date())
         pools = llm_god._pool_draws(window)
-        target = datetime.now(astra.THAILAND_TZ).date() + timedelta(days=30)
+        target = datetime.now(draw_history.THAILAND_TZ).date() + timedelta(days=30)
         numbers, _, _ = llm_god.run_pipeline(target, llm_god.ARM_ORDER[0], pool_draws=pools,
                                              facts=llm_god._analysis_factsheet('position-frequency', pools),
                                              history_lines=llm_god._history_block(pools), call_model=fake_model)
@@ -219,10 +219,10 @@ class ArmTest(Base):
 
 class PipelineTest(Base):
     def target(self):
-        return datetime.now(astra.THAILAND_TZ).date() + timedelta(days=30)
+        return datetime.now(draw_history.THAILAND_TZ).date() + timedelta(days=30)
 
     def now(self):
-        return datetime.now(astra.THAILAND_TZ)
+        return datetime.now(draw_history.THAILAND_TZ)
 
     def test_four_stages_run_and_the_record_is_served_cached(self):
         target = self.target()
@@ -267,14 +267,14 @@ class PipelineTest(Base):
         self.assertEqual(log[0]['error'], 'no_credential')
 
     def test_closed_target_refuses_a_new_registration(self):
-        past = (datetime.now(astra.THAILAND_TZ).date() - timedelta(days=20)).isoformat()
+        past = (datetime.now(draw_history.THAILAND_TZ).date() - timedelta(days=20)).isoformat()
         with self.assertRaises(llm_god.ClosedTarget):
             llm_god.formula_forecast(past, call_model=fake_model, now=self.now())
 
     def test_cutoff_is_1600_on_a_draw_day(self):
         draw_day = datetime(2026, 12, 1).date()
-        early = datetime(2026, 12, 1, 9, 0, tzinfo=astra.THAILAND_TZ)
-        late = datetime(2026, 12, 1, 17, 0, tzinfo=astra.THAILAND_TZ)
+        early = datetime(2026, 12, 1, 9, 0, tzinfo=draw_history.THAILAND_TZ)
+        late = datetime(2026, 12, 1, 17, 0, tzinfo=draw_history.THAILAND_TZ)
         self.assertTrue(llm_god._target_is_open(draw_day, early))
         self.assertFalse(llm_god._target_is_open(draw_day, late))
 
@@ -294,13 +294,13 @@ class PipelineTest(Base):
 
 class ResolveTest(Base):
     def seed(self):
-        target = (datetime.now(astra.THAILAND_TZ).date() + timedelta(days=30)).isoformat()
-        llm_god.formula_forecast(target, call_model=fake_model, now=datetime.now(astra.THAILAND_TZ))
+        target = (datetime.now(draw_history.THAILAND_TZ).date() + timedelta(days=30)).isoformat()
+        llm_god.formula_forecast(target, call_model=fake_model, now=datetime.now(draw_history.THAILAND_TZ))
         return target
 
     def test_resolve_scores_both_rewards_and_is_idempotent(self):
         target = self.seed()
-        history = astra.load_existing_astra_history()
+        history = draw_history.load_existing_history()
         results = llm_god._results_by_date(history)
         day = next(d for d in results if results[d][1])
         prize1, pool = results[day]
@@ -319,13 +319,13 @@ class ResolveTest(Base):
 
     def test_resolve_pending_dry_run_writes_nothing(self):
         self.seed()
-        history = astra.load_existing_astra_history()
+        history = draw_history.load_existing_history()
         llm_god.resolve_pending(history, dry_run=True)
         self.assertEqual(llm_god.state()['resolved'], 0)
 
     def test_resolve_without_a_pool_looks_it_up_from_the_cache(self):
         """An API caller posts only prize1; r_pool must still populate when the draw has a full pool."""
-        history = astra.load_existing_astra_history()
+        history = draw_history.load_existing_history()
         results = llm_god._results_by_date(history)
         day, (prize1, pool) = next((d, v) for d, v in results.items() if v[1])
         payload = {'ok': True, 'protocol': llm_god.PROTOCOL, 'target_date': day.isoformat(),
@@ -347,9 +347,9 @@ class ResolveTest(Base):
         """
         pinned = Path(self.tmp.name) / 'pinned.sqlite3'
         decoy = Path(self.tmp.name) / 'decoy.sqlite3'
-        target = datetime.now(astra.THAILAND_TZ).date() + timedelta(days=30)
+        target = datetime.now(draw_history.THAILAND_TZ).date() + timedelta(days=30)
         llm_god.ensure_precomputed(target.isoformat(), call_model=fake_model,
-                                   now=datetime.now(astra.THAILAND_TZ), db_path=pinned)
+                                   now=datetime.now(draw_history.THAILAND_TZ), db_path=pinned)
         llm_god.DB = decoy                       # simulate the module global moving under the thread
         for _ in range(200):
             if llm_god.job_status(target.isoformat()) in ('done',) or \
@@ -368,8 +368,8 @@ class ResolveTest(Base):
         self.assertEqual(state['pool_size'], 168)
         self.assertGreater(state['corpus_draws'], 400)
         self.assertAlmostEqual(state['pool_mean_size'], 167.98, places=2)
-        history = astra.load_existing_astra_history()
-        window = astra._history_window(history, date(2100, 1, 1), date.today(), max_draws=None)
+        history = draw_history.load_existing_history()
+        window = draw_history.history_window(history, date(2100, 1, 1), date.today(), max_draws=None)
         _, _, measured = llm_god._corpus_stats(llm_god._pool_draws(window))
         self.assertAlmostEqual(state['expected_hits'], round(measured, 4), places=4)
         self.assertEqual(len(state['arms']), 8)
@@ -378,20 +378,20 @@ class ResolveTest(Base):
 
 class PrecomputeTest(Base):
     def test_pending_read_starts_the_job_and_never_blocks(self):
-        target = datetime.now(astra.THAILAND_TZ).date() + timedelta(days=30)
+        target = datetime.now(draw_history.THAILAND_TZ).date() + timedelta(days=30)
         first = llm_god.ensure_precomputed(target.isoformat(), call_model=fake_model,
-                                           now=datetime.now(astra.THAILAND_TZ),
+                                           now=datetime.now(draw_history.THAILAND_TZ),
                                            db_path=llm_god.DB)
         self.assertIn(first['status'], ('pending', 'running'))
         # Let the thread finish before tearDown removes its database, so this test never leaks a job.
         llm_god.ensure_precomputed(target.isoformat(), call_model=fake_model,
-                                   now=datetime.now(astra.THAILAND_TZ),
+                                   now=datetime.now(draw_history.THAILAND_TZ),
                                    db_path=llm_god.DB, wait=True)
 
     def test_waiting_variant_returns_the_record(self):
-        target = datetime.now(astra.THAILAND_TZ).date() + timedelta(days=31)
+        target = datetime.now(draw_history.THAILAND_TZ).date() + timedelta(days=31)
         result = llm_god.ensure_precomputed(target.isoformat(), call_model=fake_model,
-                                            now=datetime.now(astra.THAILAND_TZ), wait=True)
+                                            now=datetime.now(draw_history.THAILAND_TZ), wait=True)
         self.assertEqual(result['status'], 'ok')
         self.assertEqual(result['numbers'], FIVE)
 

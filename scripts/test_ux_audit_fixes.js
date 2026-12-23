@@ -68,8 +68,6 @@ const staticWrappedTables = [...index.matchAll(/<div class="tbl-wrap"[^>]*>[\s\S
 check(staticWrappedTables.length === tableRegions.length && staticWrappedTables.every(table => table.includes('<caption')), 'every static scrollable table has a programmatic caption');
 check(functionBody(app, '_renderBtTable').includes('tabindex="0"') && functionBody(app, '_renderBtTable').includes('aria-label='), 'generated Backtest table is a named keyboard-focusable region');
 check(functionBody(app, '_renderBtTable').includes('<caption'), 'generated Backtest table has a programmatic caption');
-check(functionBody(formula, '_renderPool14Comparison').includes('tabindex="0"') && functionBody(formula, '_renderPool14Comparison').includes('aria-label='), 'generated Pool 1-4 comparison table is a named keyboard-focusable region');
-check(functionBody(formula, '_renderPool14Comparison').includes('<caption'), 'generated Pool 1-4 table has a programmatic caption');
 
 check(functionBody(formula, '_formulaError').includes("setAttribute('aria-invalid','true')") && functionBody(formula, '_formulaError').includes("setAttribute('aria-describedby'"), 'formula errors are programmatically associated with invalid controls');
 check(functionBody(formula, '_validateFormulaInputs').includes('formula-input-status') && functionBody(formula, '_validateFormulaInputs').includes('.focus()'), 'formula validation announces errors and focuses the first invalid field');
@@ -78,8 +76,8 @@ check(index.includes('id="formula-input-status"') && index.includes('role="alert
 check(functionBody(app, 'loadFreq').includes('onclick="loadFreq()"') && functionBody(app, 'filterHistory').includes('onclick="loadHistory()"'), 'frequency and history error states provide direct retry buttons');
 check(!index.includes('id="shared-workflow"') && !index.includes('onclick="loadPredict()"') && !index.includes('onclick="showPage(\'decision\')"'), 'Predict offers one view selector and one primary run action');
 const predMainButtons = [...index.matchAll(/<button[^>]*id="pred-main-btn-[^"]+"[^>]*>/g)].map(match => match[0]);
-check(index.includes('class="pred-page-tabs" role="group"') && predMainButtons.length === 4 && !index.includes('id="pred-main-btn-astra"') && /<option value="ASTRA">Astra · ทดลอง<\/option>/.test(index) && !index.includes('id="ftab-btn-ASTRA"') && functionBody(app, 'switchPredTab').includes("setAttribute('aria-pressed'"), 'Predict exposes four synchronized subviews and Astra is a standard Formula group option');
-check(functionBody(app, 'syncPrimaryRunAction').includes("button.hidden=tab==='formula'") && functionBody(formula, '_runAllFormulas').includes("LotteryUiState.formula.activeTab==='ASTRA'") && !index.includes('id="astra-run"') && !index.includes('id="astra-sigma-run"') && index.includes('id="f-run-formulas"'), 'Astra uses the standard Formula calculate action without a separate run button');
+check(index.includes('class="pred-page-tabs" role="group"') && predMainButtons.length === 4 && !index.includes('id="pred-main-btn-astra"') && !index.includes('id="ftab-btn-ASTRA"') && functionBody(app, 'switchPredTab').includes("setAttribute('aria-pressed'"), 'Predict exposes four synchronized subviews and no separate Astra button');
+check(functionBody(app, 'syncPrimaryRunAction').includes("button.hidden=tab==='formula'") && !index.includes('id="astra-run"') && !index.includes('id="astra-sigma-run"') && index.includes('id="f-run-formulas"'), 'Formula uses the standard calculate action without a separate run button');
 // `rule()` returns the LAST block for a selector, but a later refinement block here only sets min-height and
 // colour — it does not override the cursor. So assert across every block: something declares pointer, nothing
 // declares default.

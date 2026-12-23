@@ -70,7 +70,7 @@ const letterFallbackAt = engine.indexOf("if(s.startsWith('A.'))return 'A';");
 check('group key branch exists', godKeyAt >= 0);
 check('group key resolves before the single-letter fallback',
   godKeyAt >= 0 && letterFallbackAt >= 0 && godKeyAt < letterFallbackAt);
-check('group selector knows the key', engine.includes("'FANO','RLL','LLMGOD'"));
+check('group selector knows the key', engine.includes("'H','E','LLMGOD'"));
 check('summary counts the cards', /LLMGOD:llmGodCards/.test(engine) && /llmGodCards=0/.test(engine));
 check('summary row exists', engine.includes('LLM GOD · V10'));
 check('V3 label precedes legacy pool label',engine.indexOf("if(title.startsWith('LLM GOD V3'))return 'Target: รางวัลที่ 1 ตรง 6 หลัก'")>=0 &&

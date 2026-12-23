@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-import astra
+import draw_history
 import llm_god as god
 import llm_god_v3 as v3
 
@@ -24,11 +24,11 @@ class Challenger(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         for mock in (patch.object(god,'DB',Path(tmp.name)/'db.sqlite'),
-                     patch.object(astra,'load_existing_astra_history',side_effect=AssertionError('cache')),
+                     patch.object(draw_history,'load_existing_history',side_effect=AssertionError('cache')),
                      patch.object(god,'_call_model',side_effect=AssertionError('provider'))):
             mock.start()
             self.addCleanup(mock.stop)
-        self.now = datetime.now(astra.THAILAND_TZ)
+        self.now = datetime.now(draw_history.THAILAND_TZ)
         self.day = (self.now.date()+timedelta(days=10)).isoformat()
 
     def test_panels(self):
@@ -43,7 +43,7 @@ class Challenger(unittest.TestCase):
 
     def test_closed_and_cutoff_during_work(self):
         day = '2031-01-01'
-        start = datetime(2031,1,1,15,59,tzinfo=astra.THAILAND_TZ)
+        start = datetime(2031,1,1,15,59,tzinfo=draw_history.THAILAND_TZ)
         cutoff = start+timedelta(minutes=1)
         with god.connection() as db:
             times = iter((start,cutoff))

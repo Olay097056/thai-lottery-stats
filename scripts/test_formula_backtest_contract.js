@@ -80,42 +80,30 @@ function makeHarness(rows, formulaFactory, n = 1, apiImpl = null) {
   };
 }
 
-async function testBacktestProgressShowsStagesAndRetryOnPartialFailure() {
+async function testSyntheticHistoryOnlyBacktestShowsHistoryAndAssembleProgress() {
   const rows=[draw('01/02/2569'),draw('16/01/2569')];
   const observedStages=[];
   const harness=makeHarness(rows,()=>[{name:'T contract',preds:['78'],field:'bottom2',baseline:1}],1,async(path,sandbox)=>{
     observedStages.push([path,sandbox.document.getElementById('formula-bt-status').textContent,sandbox.document.getElementById('formula-bt-progress-detail').textContent]);
     if(path.startsWith('prize-history'))return {data:rows};
-    return {ok:false,error:'temporary failure',retryable:true};
+    throw new Error('unexpected request: '+path);
   });
-  await harness.run();
   const {sandbox}=harness;
-  const status=sandbox.document.getElementById('formula-bt-status').textContent;
-  const isPartial=vm.runInContext('LotteryServerData.formula.backtestPartial',sandbox);
-  const retry=sandbox.document.getElementById('formula-bt-retry');
-  const panel=sandbox.document.getElementById('formula-bt-loading');
-  check('Backtest announces history, Fano v4, and Fano v5 stages in order',
-    observedStages.map(([,stage])=>stage).join('|').includes('ขั้น 1/4')&&
-    observedStages.some(([path,stage])=>path.startsWith('fano/backtest?')&&!path.includes('version=')&&stage.includes('ขั้น 2/4'))&&
-    observedStages.some(([path,stage])=>path.includes('version=fano-v5-adaptive-rank-codebook')&&stage.includes('ขั้น 3/4')));
-  check('forecast scope explains rolling-window calculations against the selected sample',observedStages.some(([path,,detail])=>path.startsWith('fano/backtest')&&detail.includes('Rolling edge สูงสุด 200 งวด')&&detail.includes('ตัวเลือกหลัก 1 งวด')));
-  check('optional formula API failures are explicitly reported as a partial result',status.includes('ได้ผลบางส่วน')&&isPartial===true);
-  check('retry is available after a retryable stage failure and busy state settles',retry.style.display==='inline-flex'&&panel.attributes['aria-busy']==='false');
-  check('failed formula stages remain visibly identified',sandbox.document.getElementById('formula-bt-step-fano-v4-state').textContent==='ไม่สำเร็จ');
-}
-
-async function testSuccessfulBacktestWithAllTargetsSkippedIsNotAnError() {
-  const rows=[draw('01/02/2569'),draw('16/01/2569')];
-  const targetDate='2569-02-01';
-  const harness=makeHarness(rows,()=>[{name:'T contract',preds:['78'],field:'bottom2',baseline:1}],1,async path=>{
-    if(path.startsWith('prize-history'))return {data:rows};
-    return {ok:true,forecasts:[],skipped_targets:[targetDate]};
+  const statusEl=sandbox.document.getElementById('formula-bt-status');
+  const statusHistory=[];
+  let statusText=statusEl.textContent;
+  Object.defineProperty(statusEl,'textContent',{
+    get(){return statusText;},
+    set(value){statusText=String(value);statusHistory.push(statusText);},
+    configurable:true,
   });
   await harness.run();
-  check('successful empty forecast batches with explicit skipped targets do not create an API failure',
-    vm.runInContext('LotteryServerData.formula.backtestPartial',harness.sandbox)===false&&
-    harness.sandbox.document.getElementById('formula-bt-retry').style.display==='none'&&
-    harness.sandbox.document.getElementById('formula-bt-step-fano-v4-state').textContent==='เสร็จ');
+  check('Backtest sends one synthetic history-only request',
+    observedStages.length===1&&observedStages[0][0].startsWith('prize-history'));
+  const historyIndex=statusHistory.findIndex(text=>text.includes('ขั้น 1/2'));
+  const assembleIndex=statusHistory.findIndex(text=>text.includes('ขั้น 2/2'));
+  check('Backtest announces history then assemble progress in order',
+    historyIndex>=0&&assembleIndex>historyIndex);
 }
 
 function onlyFormula(result) {
@@ -205,20 +193,12 @@ async function testEmptyPredictionsDoNotEnterSecondaryDenominator() {
   check('empty prediction set is not counted as a secondary miss', row.subTotal === 0 && row.subHits === 0);
 }
 
-async function testEmptyPredictionsDoNotEnterPool14ComparisonDenominator() {
-  const rows = [fullTargetDraw('01/02/2569'), draw('16/01/2569')];
-  const harness = makeHarness(rows, () => [{ name: 'T contract', preds: [], field: 'pool6', baseline: 1 }]);
-  const row = onlyFormula(await harness.run());
-  check('empty pool6 prediction array is not a pool1-4 comparison miss', row.pool14Total === 0 && row.pool14Hits === 0);
-}
-
 async function testIncompletePrizePoolsAreNotScoredAsMisses() {
   const rows = [draw('01/02/2569'), draw('16/01/2569')];
   const harness = makeHarness(rows, () => [{ name: 'T contract', preds: ['888888'], field: 'pool6', baseline: 10 }]);
   const result = await harness.run();
   const row = onlyFormula(result);
   check('incomplete pool6 target is excluded from hit/miss denominator', row.total === 0 && row.pct === null);
-  check('incomplete pool1-4 target is excluded from comparison denominator', row.pool14Total === 0);
 }
 
 async function testCompletePrizePoolsRemainScorable() {
@@ -228,7 +208,6 @@ async function testCompletePrizePoolsRemainScorable() {
   const result = await harness.run();
   const row = onlyFormula(result);
   check('complete pool1-5 target still records its pool6 hit', row.total === 1 && row.hits === 1);
-  check('complete pool1-4 target contributes to the separate comparison denominator', row.pool14Total === 1 && row.pool14Hits === 0);
 }
 
 async function testRollingEdgeUsesBaselineWhenSelectedPeriodHasNoSample() {
@@ -311,14 +290,12 @@ async function testNoDataRendererUsesUnavailableState() {
 }
 
 const tests = [
-  ['progress-retry', testBacktestProgressShowsStagesAndRetryOnPartialFailure],
-  ['skipped-targets-success', testSuccessfulBacktestWithAllTargetsSkippedIsNotAnError],
+  ['synthetic-history-only-progress', testSyntheticHistoryOnlyBacktestShowsHistoryAndAssembleProgress],
   ['invalid-target', testInvalidTargetFieldIsUnavailable],
   ['malformed-prize1', testMalformedPrize1PairIsSkipped],
   ['secondary-prize4', testSecondaryMetricExcludesPrize4AndPrize5],
   ['secondary-control', testSecondaryMetricStillUsesNear1Prize2AndPrize3],
   ['empty-predictions', testEmptyPredictionsDoNotEnterSecondaryDenominator],
-  ['empty-pool14-predictions', testEmptyPredictionsDoNotEnterPool14ComparisonDenominator],
   ['incomplete-pool', testIncompletePrizePoolsAreNotScoredAsMisses],
   ['complete-pool', testCompletePrizePoolsRemainScorable],
   ['rolling-baseline-no-sample', testRollingEdgeUsesBaselineWhenSelectedPeriodHasNoSample],

@@ -11,8 +11,9 @@ import re
 import time
 
 import requests
-import astra
 from bs4 import BeautifulSoup
+
+from draw_history import CATEGORIES, category_values
 
 _MONTHS = ('มกราคม กุมภาพันธ์ มีนาคม เมษายน พฤษภาคม มิถุนายน กรกฎาคม สิงหาคม กันยายน '
            'ตุลาคม พฤศจิกายน ธันวาคม').split()
@@ -90,8 +91,8 @@ def result_url(day):
 def validate_draw(row, expected_date):
     """One invariant for both the source boundary and the cache write boundary."""
     if (not isinstance(row, dict) or row.get('date') != expected_date.isoformat()
-            or any(astra._category_values(row, key, width) is None
-                   for key, _, width, _ in astra._CATEGORIES)):
+            or any(category_values(row, key, width) is None
+                   for key, _, width, _ in CATEGORIES)):
         raise SourceError('results_pending')
     for key, count in (('near1', 2), ('prize5', 100)):
         values = ([row.get(f'near1_{i}', '') for i in (1, 2)] if key == 'near1'

@@ -14,7 +14,6 @@ const calculators = read('static/formula-calculators.js');
 const mix = read('static/mix-ui.js');
 const mixSupport = read('static/mix-support.js');
 const buyplan = read('static/buyplan-ui.js');
-const astra = read('static/astra-ui.js');
 
 function extract(source, name) {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -83,14 +82,13 @@ async function main() {
     markFormulaDataStale: message => staleFeatures.push(['formula', message]),
     markMixDataStale: message => staleFeatures.push(['mix', message]),
     markBuyPlanDataStale: message => staleFeatures.push(['buyplan', message]),
-    AstraFeature: { markDataStale: message => staleFeatures.push(['astra', message]) },
     window: null,
   };
   freshnessHarness.window = freshnessHarness;
   vm.runInNewContext(extract(reportCore, 'markLotteryReportsStale'), freshnessHarness);
   freshnessHarness.markLotteryReportsStale({ verified: true });
   check('cache refresh advances the shared request epoch', reportState.health.dataEpoch === 5);
-  check('cache refresh notifies every derived report view', staleFeatures.map(row => row[0]).join(',') === 'predict,formula,mix,buyplan,astra');
+  check('cache refresh notifies every derived report view', staleFeatures.map(row => row[0]).join(',') === 'predict,formula,mix,buyplan');
 
   const channelBus = new Map();
   class FakeBroadcastChannel {
@@ -107,7 +105,6 @@ async function main() {
       markFormulaDataStale: message => events.push(['formula', message]),
       markMixDataStale: message => events.push(['mix', message]),
       markBuyPlanDataStale: message => events.push(['buyplan', message]),
-      AstraFeature: { markDataStale: message => events.push(['astra', message]) },
       events,
     };
     harness.window = harness;
@@ -118,11 +115,11 @@ async function main() {
   const receiverTab = createTabHarness();
   senderTab.broadcastLotteryReportsStale({ verified: true });
   check('open sibling tab advances its epoch when another tab refreshes', receiverTab.LotteryUiState.health.dataEpoch === 1);
-  check('open sibling tab invalidates all five report families', receiverTab.events.map(row => row[0]).join(',') === 'predict,formula,mix,buyplan,astra');
+  check('open sibling tab invalidates all four report families', receiverTab.events.map(row => row[0]).join(',') === 'predict,formula,mix,buyplan');
   check('verified cross-tab refresh keeps its verified message', receiverTab.events.every(row => row[1].includes('อัปเดตแล้ว')));
   senderTab.broadcastLotteryReportsStale({ verified: false });
-  check('unverified cross-tab refresh also invalidates sibling reports', receiverTab.LotteryUiState.health.dataEpoch === 2 && receiverTab.events.length === 10);
-  check('unverified cross-tab refresh carries conservative copy', receiverTab.events.slice(5).every(row => row[1].includes('ยืนยันเวอร์ชัน')));
+  check('unverified cross-tab refresh also invalidates sibling reports', receiverTab.LotteryUiState.health.dataEpoch === 2 && receiverTab.events.length === 8);
+  check('unverified cross-tab refresh carries conservative copy', receiverTab.events.slice(4).every(row => row[1].includes('ยืนยันเวอร์ชัน')));
 
   const storageListeners = new Map();
   const fakeLocalStorage = {
@@ -139,7 +136,6 @@ async function main() {
       markFormulaDataStale: message => events.push(['formula', message]),
       markMixDataStale: message => events.push(['mix', message]),
       markBuyPlanDataStale: message => events.push(['buyplan', message]),
-      AstraFeature: { markDataStale: message => events.push(['astra', message]) },
       addEventListener(name, listener) { if (name === 'storage') storageListeners.set(this, listener); },
       localStorage: fakeLocalStorage,
       events,
@@ -152,7 +148,7 @@ async function main() {
   fakeLocalStorage.owner = storageSender;
   const storageReceiver = createStorageTab();
   storageSender.broadcastLotteryReportsStale({ verified: true });
-  check('storage-event fallback also marks a sibling tab stale', storageReceiver.LotteryUiState.health.dataEpoch === 1 && storageReceiver.events.length === 5);
+  check('storage-event fallback also marks a sibling tab stale', storageReceiver.LotteryUiState.health.dataEpoch === 1 && storageReceiver.events.length === 4);
 
   const noticeElements = Object.create(null);
   const target = { before(node) { this.inserted = node; } };
@@ -251,7 +247,6 @@ async function main() {
   check('Buy Plan stale notice uses the confirmed rebuild flow', buyPlanHarness.notice[4] === 'คำนวณแผนจากข้อมูลล่าสุด' && typeof buyPlanHarness.notice[5] === 'function');
   check('Buy Plan save handler refuses a stale plan', extract(buyplan, 'bpSaveCurrentPlan').includes('sourceStale'));
   check('Buy Plan forced rebuild retains discard confirmation', extract(buyplan, 'loadBuyPlan').includes('bpConfirmDraftDiscard(action)'));
-  check('Astra keeps its report while invalidating old request generations', astra.includes("function markDataStale(message)") && astra.includes("ui.requestId++") && astra.includes("ui.sigmaRequestId++"));
 
   console.log(`Refresh stale-report contract: ${passed} checks passed`);
 }

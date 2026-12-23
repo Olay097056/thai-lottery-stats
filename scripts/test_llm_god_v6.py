@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
-import astra
+import draw_history
 import llm_god as god
 import llm_god_v3 as v3
 import llm_god_v4 as v4
@@ -48,12 +48,12 @@ class Oracle(unittest.TestCase):
         for m in (patch.object(god, 'DB', self.tmp / 'test.db'),
                   patch.object(v, 'REPORT', self.report),
                   patch.object(v.god_v6_models, 'fit', side_effect=fit),
-                  patch.object(astra, 'load_existing_astra_history',
+                  patch.object(draw_history, 'load_existing_history',
                                side_effect=AssertionError('cache')),
                   patch.object(god, '_call_model', side_effect=AssertionError('provider'))):
             m.start()
             self.addCleanup(m.stop)
-        self.now = datetime(2031, 1, 1, 12, tzinfo=astra.THAILAND_TZ)
+        self.now = datetime(2031, 1, 1, 12, tzinfo=draw_history.THAILAND_TZ)
         self.day = '2031-01-01'
 
     def test_idempotence_and_contract(self):

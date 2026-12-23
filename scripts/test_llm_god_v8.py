@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
-import astra
+import draw_history
 import llm_god as god
 import llm_god_v8 as v8
 
@@ -21,8 +21,8 @@ class TestLLMGodV8(unittest.TestCase):
         self.addCleanup(self.stack.close)
         self.stack.enter_context(patch.object(god, 'DB', self.db_path))
         self.stack.enter_context(patch.object(
-            astra, 'load_existing_astra_history',
-            side_effect=AssertionError('unexpected astra history load')))
+            draw_history, 'load_existing_history',
+            side_effect=AssertionError('unexpected draw_history load')))
         self.stack.enter_context(patch.object(v8, 'REPORT', self.report_path))
 
     def _create_tables(self, db, names):
@@ -30,7 +30,7 @@ class TestLLMGodV8(unittest.TestCase):
             db.execute(f'CREATE TABLE {name}(day TEXT PRIMARY KEY, forecast TEXT NOT NULL, result TEXT)')
 
     def test_forecast_settle_replay_and_cutoff(self):
-        now = datetime(2031, 1, 1, 15, 59, tzinfo=astra.THAILAND_TZ)
+        now = datetime(2031, 1, 1, 15, 59, tzinfo=draw_history.THAILAND_TZ)
         day = '2031-01-01'
         out = v8.forecast(day, clock=lambda: now)
         self.assertEqual(out['protocol'], 'llm-god-v8')
@@ -62,7 +62,7 @@ class TestLLMGodV8(unittest.TestCase):
         self.assertEqual(v8.NULL_HIT_PROB, 5e-6)
         self.assertAlmostEqual(comparison['p_value'], 5e-6, delta=1e-15)
 
-        cutoff = datetime(2031, 1, 16, 16, 0, tzinfo=astra.THAILAND_TZ)
+        cutoff = datetime(2031, 1, 16, 16, 0, tzinfo=draw_history.THAILAND_TZ)
         with self.assertRaises(god.ClosedTarget):
             v8.forecast('2031-01-16', clock=lambda: cutoff)
 

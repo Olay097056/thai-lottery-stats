@@ -16,13 +16,13 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import astra
+import draw_history
 import llm_god as god
 import llm_god_v5 as v5
 import llm_god_v10 as v10
 import omega_memory
 
-TZ = astra.THAILAND_TZ
+TZ = draw_history.THAILAND_TZ
 DAYS = ('2027-01-01', '2027-01-16', '2027-02-01', '2027-02-16', '2027-03-01')
 UNIFORM = np.full((6, 10), 0.1)
 

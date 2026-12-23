@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
-import astra
+import draw_history
 import llm_god as god
 import llm_god_v7 as v7
 
@@ -14,10 +14,10 @@ import llm_god_v7 as v7
 class V7Test(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.now = datetime(2031, 1, 1, 12, tzinfo=astra.THAILAND_TZ)
+        self.now = datetime(2031, 1, 1, 12, tzinfo=draw_history.THAILAND_TZ)
         patches = [
             patch.object(god, 'DB', Path(self.tmp.name) / 'god.db'),
-            patch.object(astra, 'load_existing_astra_history',
+            patch.object(draw_history, 'load_existing_history',
                          side_effect=AssertionError('cache read')),
         ]
         for p in patches:
@@ -80,14 +80,14 @@ class V7Test(unittest.TestCase):
         with self.assertRaises(god.ClosedTarget):
             v7.forecast('2031-01-16',
                         clock=lambda: datetime(2031, 1, 16, 16, 1,
-                                               tzinfo=astra.THAILAND_TZ))
+                                               tzinfo=draw_history.THAILAND_TZ))
         with god.connection() as db:
             count = db.execute(
                 "SELECT count(*) FROM god_v7 WHERE day='2031-01-16'").fetchone()[0]
         self.assertEqual(count, 0)
         opened = v7.forecast(
             '2031-01-16',
-            clock=lambda: datetime(2031, 1, 16, 15, 59, tzinfo=astra.THAILAND_TZ))
+            clock=lambda: datetime(2031, 1, 16, 15, 59, tzinfo=draw_history.THAILAND_TZ))
         self.assertEqual(opened['target_date'], '2031-01-16')
 
 

@@ -31,7 +31,8 @@ import httpx
 import logging
 import llm_god_v3 as v3
 
-import astra
+import draw_history
+from thai_time import THAILAND_TZ
 
 PROTOCOL = 'llm-god-v2'
 MODEL = os.environ.get('LLM_GOD_MODEL', 'deepseek/deepseek-v4.1-flash')
@@ -137,12 +138,12 @@ def connection(db_path=None):
 # ─── target date ─────────────────────────────────────────────────────────────
 
 def _canonical_target(target_date):
-    if not isinstance(target_date, str) or not astra._DATE.fullmatch(target_date):
-        raise astra.AstraInputError('วันที่เป้าหมายต้องอยู่ในรูป YYYY-MM-DD')
+    if not isinstance(target_date, str) or not draw_history.DATE_PATTERN.fullmatch(target_date):
+        raise draw_history.DrawInputError('วันที่เป้าหมายต้องอยู่ในรูป YYYY-MM-DD')
     try:
         return date.fromisoformat(target_date)
     except ValueError:
-        raise astra.AstraInputError('วันที่เป้าหมายไม่ถูกต้อง') from None
+        raise draw_history.DrawInputError('วันที่เป้าหมายไม่ถูกต้อง') from None
 
 
 def _target_is_open(target, now):
@@ -169,7 +170,7 @@ def _pool_numbers(row):
     RLL's own `_pool_numbers` stops at prize5 (166) because its card scores against prize1 only; diverging
     here is deliberate, and the 168 total is asserted in the tests.
     """
-    first = astra._category_values(row, 'prize1', 6)
+    first = draw_history.category_values(row, 'prize1', 6)
     if first is None:
         return None
     numbers = [first[0]]
@@ -179,7 +180,7 @@ def _pool_numbers(row):
             return None
         numbers.append(value)
     for key in ('prize2', 'prize3', 'prize4'):
-        values = astra._category_values(row, key, 6)
+        values = draw_history.category_values(row, key, 6)
         if values is None:
             return None
         numbers.extend(values)
@@ -197,7 +198,7 @@ def _valid_draws(window):
     """[(draw_date, prize1)] newest first, rows with a usable first prize only."""
     draws = []
     for draw_date, row in window:
-        values = astra._category_values(row, 'prize1', 6)
+        values = draw_history.category_values(row, 'prize1', 6)
         if values is None:
             continue
         draws.append((draw_date, values[0]))
@@ -557,7 +558,7 @@ def _live_context(db, payload):
                           'resolved_at': row[5]})
     if payload.get('status') == 'ok':
         try:
-            payload['v3'] = v3.attach(db, payload, lambda: datetime.now(astra.THAILAND_TZ), _target_is_open)
+            payload['v3'] = v3.attach(db, payload, lambda: datetime.now(THAILAND_TZ), _target_is_open)
         except (ValueError, KeyError, TypeError, sqlite3.Error):
             logging.exception('V3 unavailable; retaining V2')
             payload['v3'] = None
@@ -680,7 +681,7 @@ def formula_forecast(target_date, *, call_model=None, now=None, db_path=None):
     registrations only. `db_path` pins the database file, which a background job must do.
     """
     call_model = call_model or _call_model
-    now = now or datetime.now(astra.THAILAND_TZ)
+    now = now or datetime.now(THAILAND_TZ)
     target = _canonical_target(target_date)
 
     with _lock, connection(db_path) as db:
@@ -692,8 +693,8 @@ def formula_forecast(target_date, *, call_model=None, now=None, db_path=None):
         if not _target_is_open(target, now):
             raise ClosedTarget('target draw already happened')
 
-        history = astra.load_existing_astra_history()
-        window = astra._history_window(history, target, now.date(), max_draws=None)
+        history = draw_history.load_existing_history()
+        window = draw_history.history_window(history, target, now.date(), max_draws=None)
         draws = _valid_draws(window)
         pool_draws = _pool_draws(window)
         if len(draws) < MIN_VALID_DRAWS:
@@ -752,12 +753,12 @@ def _results_by_date(history):
     for row in history:
         if not isinstance(row, dict):
             continue
-        values = astra._category_values(row, 'prize1', 6)
+        values = draw_history.category_values(row, 'prize1', 6)
         if values is None:
             continue
         try:
-            day = astra._history_date(row.get('date'))
-        except astra.AstraInputError:
+            day = draw_history.history_date(row.get('date'))
+        except draw_history.DrawInputError:
             continue
         results[day] = (values[0], _pool_numbers(row))
     return results
@@ -786,8 +787,8 @@ def resolve(target_date, prize1, pool=None):
     day = str(target_date)
     if pool is None:
         try:
-            found = _results_by_date(astra.load_existing_astra_history()).get(date.fromisoformat(day))
-        except (ValueError, astra.AstraCacheError):
+            found = _results_by_date(draw_history.load_existing_history()).get(date.fromisoformat(day))
+        except (ValueError, draw_history.DrawCacheError):
             found = None
         pool = found[1] if found else None
     with _lock, connection() as db:
@@ -802,7 +803,7 @@ def resolve(target_date, prize1, pool=None):
                     'pool_matched': existing[4], 'created': False}
         best, matched, pool_best = _score(row['numbers'], prize1, pool)
         payout = int(matched == prize1)
-        now = datetime.now(astra.THAILAND_TZ).isoformat()
+        now = datetime.now(THAILAND_TZ).isoformat()
         db.execute('INSERT OR IGNORE INTO llm_god_rewards VALUES (?,?,?,?,?,?,?,?)',
                    (day, PROTOCOL, best, pool_best, payout, matched, None, now))
         state = db.execute('SELECT n, sum_r FROM llm_god_arms WHERE protocol=? AND arm_id=?',
@@ -822,7 +823,7 @@ def resolve_pending(history=None, *, dry_run=False):
     a caller: rewards stayed at zero and the bandit looked quiet rather than broken. main.py runs this after
     both cache-write paths; scripts/llm_god_resolve_pending.py is the manual one.
     """
-    history = astra.load_existing_astra_history() if history is None else history
+    history = draw_history.load_existing_history() if history is None else history
     results = _results_by_date(history)
     if not dry_run:
         try:
@@ -888,7 +889,7 @@ def resolve_pending(history=None, *, dry_run=False):
         # Only the cache sweep settles V3. Never learn from arbitrary API submissions.
         try:
             with connection() as db:
-                v3.settle(db, day, prize1, payload, datetime.now(astra.THAILAND_TZ), _target_is_open)
+                v3.settle(db, day, prize1, payload, datetime.now(THAILAND_TZ), _target_is_open)
         except (ValueError, KeyError, TypeError, sqlite3.Error):
             logging.exception('V3 settlement failed for %s', day)
         out.append({'target_date': day,
@@ -905,10 +906,10 @@ def state():
     the card must be able to disagree with nothing.
     """
     try:
-        history = astra.load_existing_astra_history()
-        window = astra._history_window(history, date(2100, 1, 1), date.today(), max_draws=None)
+        history = draw_history.load_existing_history()
+        window = draw_history.history_window(history, date(2100, 1, 1), date.today(), max_draws=None)
         corpus_draws, pool_mean_size, expected_hits = _corpus_stats(_pool_draws(window))
-    except (astra.AstraCacheError, ValueError):
+    except (draw_history.DrawCacheError, ValueError):
         corpus_draws, pool_mean_size, expected_hits = 0, 0.0, 0.0
     with connection() as db:
         rows = _arm_rows(db)
@@ -944,7 +945,7 @@ def job_status(target_date):
 def retry_failed(day):
     """Archive a cached unavailable failure for an open target and restart its job."""
     target = _canonical_target(day)
-    now = datetime.now(astra.THAILAND_TZ)
+    now = datetime.now(THAILAND_TZ)
     key = _target_key(target)
     with connection() as db:
         db.execute('BEGIN IMMEDIATE')
@@ -973,7 +974,7 @@ def ensure_precomputed(target_date, *, call_model=None, now=None, wait=False, db
     `pending`. `wait=True` is for tests and the CLI, never for a request handler.
     """
     target = _canonical_target(target_date)
-    now = now or datetime.now(astra.THAILAND_TZ)
+    now = now or datetime.now(THAILAND_TZ)
     key = _target_key(target)
     # Pin the file here, not inside the thread: the record must land in the database this call started on
     # even if the module global is rebound before the job finishes.

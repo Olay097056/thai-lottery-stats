@@ -19,8 +19,8 @@ def calendar_payload(*dates):
 
 class CalendarTests(unittest.TestCase):
     def setUp(self):
-        self.assertIsNotNone(importlib.util.find_spec("astra_source"), "missing astra source adapter")
-        self.source = importlib.import_module("astra_source")
+        self.assertIsNotNone(importlib.util.find_spec("draw_cache_source"), "missing draw cache source adapter")
+        self.source = importlib.import_module("draw_cache_source")
 
     def test_official_dates_are_sorted_without_guessing_normal_days(self):
         payload = calendar_payload(date(2027, 1, 17), date(2027, 1, 2), date(2026, 12, 30))
@@ -45,10 +45,10 @@ class CalendarTests(unittest.TestCase):
 
 class DrawParserTests(unittest.TestCase):
     def setUp(self):
-        import astra_source
+        import draw_cache_source
         from scripts import astra_auto_fixtures as fixtures
-        self.source, self.fixtures = astra_source, fixtures
-        self.assertTrue(callable(getattr(astra_source, 'parse_draw', None)), 'missing strict draw parser')
+        self.source, self.fixtures = draw_cache_source, fixtures
+        self.assertTrue(callable(getattr(draw_cache_source, 'parse_draw', None)), 'missing strict draw parser')
 
     def test_complete_new_draw_preserves_zeroes_and_all_prize_fields(self):
         row = self.fixtures.draw()
@@ -82,7 +82,7 @@ class DrawParserTests(unittest.TestCase):
             with self.subTest(body=bad[-40:]), self.assertRaises(self.source.SourceError):
                 self.source.parse_draw(self.fixtures.page(row, article_body=bad), date(2026, 10, 1))
 
-    def test_absent_optional_additional_prizes_do_not_block_complete_astra_categories(self):
+    def test_absent_optional_additional_prizes_do_not_block_complete_category_set(self):
         row = self.fixtures.draw()
         lines = self.fixtures.body(row).splitlines()
         pairs = [lines[i:i+2] for i in range(0, len(lines), 2)]
@@ -109,10 +109,10 @@ class DrawParserTests(unittest.TestCase):
 
 class HttpTests(unittest.TestCase):
     def setUp(self):
-        import astra_source
+        import draw_cache_source
         from scripts import astra_auto_fixtures as fixtures
-        self.source, self.fixtures = astra_source, fixtures
-        self.assertTrue(callable(getattr(astra_source, 'OnlineSource', None)), 'missing bounded transport')
+        self.source, self.fixtures = draw_cache_source, fixtures
+        self.assertTrue(callable(getattr(draw_cache_source, 'OnlineSource', None)), 'missing bounded transport')
 
     def response(self, content, status=200):
         from unittest.mock import MagicMock

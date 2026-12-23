@@ -13,7 +13,6 @@
     "shared/reports.js",
     "report-core.js",
     "app.js",
-    "astra-ui.js",
     "app-shell.js",
     "modules/decision-center/index.js",
     "decision-center.js",

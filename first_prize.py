@@ -8,7 +8,13 @@ from math import exp, log
 from datetime import datetime
 from pathlib import Path
 
-import astra
+import draw_history
+from draw_history import (
+    THAILAND_TZ,
+    DrawInputError,
+    history_date,
+    validate_future_target_date,
+)
 
 PROTOCOL = 'prize1-prospective-v1-k5'
 ROOT = Path(__file__).parent
@@ -28,8 +34,8 @@ def connection():
 
 
 def register(target, method, numbers, settings, provenance, *, source='client_unverified'):
-    now = datetime.now(astra.THAILAND_TZ)
-    astra.validate_astra_target_date(target, generated_at=now)
+    now = datetime.now(THAILAND_TZ)
+    validate_future_target_date(target, generated_at=now)
     if not re.fullmatch(r'[A-Za-z0-9_.:-]{1,120}', method):
         raise ValueError('invalid method')
     if not isinstance(numbers, list) or any(not isinstance(n, str) or not re.fullmatch(r'[0-9]{6}', n) for n in numbers):
@@ -78,17 +84,17 @@ def records():
 def board():
     saved = records()
     # Read the existing cache only when resolving registered future forecasts.
-    history = astra.load_existing_astra_history() if saved else []
+    history = draw_history.load_existing_history() if saved else []
     actuals = {}
     for row in history:
         try:
-            day = astra._history_date(row.get('date')).isoformat()
-        except astra.AstraInputError:
+            day = history_date(row.get('date')).isoformat()
+        except DrawInputError:
             continue
         number = row.get('prize1')
         if day and isinstance(number, str) and re.fullmatch(r'[0-9]{6}', number):
             actuals.setdefault(day, set()).add(number)
-    today = datetime.now(astra.THAILAND_TZ).date().isoformat()
+    today = datetime.now(THAILAND_TZ).date().isoformat()
     summaries = {}
     for record in saved:
         values = actuals.get(record['target_date'], set())
@@ -122,82 +128,3 @@ def board():
                 summaries=list(summaries.values()), baseline_probability=5/1000000,
                 evidence='experimental; no demonstrated edge', scoring='exact six-digit prize1 only',
                 probability_metrics='normalized Astra v1 and Luna v1 joint log loss only; heuristic scores unavailable; calibration requires accumulated future observations')
-
-
-def experiment(target):
-    import astra_sigma
-    import fano
-    now = datetime.now(astra.THAILAND_TZ)
-    astra.validate_astra_target_date(target, generated_at=now)
-    existing = {r['method']: r for r in records() if r['target_date'] == target}
-    methods = ['astra-v1', astra_sigma.VERSION,
-               fano.VERSION, fano.VERSION_V5] + ['sigma-without-'+key for key in ('H', 'D', 'N', 'L', 'B')]
-    if all(m in existing for m in methods):
-        return dict(ok=True, records=[existing[m] for m in methods])
-    history = astra.load_existing_astra_history()
-    window = astra._history_window(
-        history, astra.validate_astra_target_date(target, generated_at=now), now.date(), max_draws=None
-    )
-    valid_with_dates = [
-        (age, values, draw_date)
-        for age, (draw_date, row) in enumerate(window)
-        if (values := astra._category_values(row, 'prize1', 6)) is not None
-    ]
-    valid = [(age, values) for age, values, _ in valid_with_dates]
-    if len(valid) < 20:
-        raise ValueError('at least 20 valid prior draws required')
-    history_sha256 = hashlib.sha256(json.dumps(window, default=str, sort_keys=True).encode()).hexdigest()
-    provenance = dict(history_sha256=history_sha256,
-                      code_sha256=hashlib.sha256((ROOT/'first_prize.py').read_bytes()+(ROOT/'astra.py').read_bytes()+(ROOT/'astra_sigma.py').read_bytes()).hexdigest(),
-                      cutoff=window[0][0].isoformat(),
-                      history_start=window[-1][0].isoformat(), history_rows=len(window),
-                      valid_draws=len(valid))
-    output = []
-    for method in methods:
-        if method in existing:
-            output.append(existing[method])
-            continue
-        if method == 'astra-v1':
-            model = astra._build_model(valid, 6)
-            numbers = [n for n, _ in astra._top_k(model, 5)]
-            # Normalize the exact joint ranking model over all one million
-            # sequences via forward sums, without enumerating or seeing outcomes.
-            forward = list(model['q'][0])
-            for j in range(1, 6):
-                forward = [sum(forward[a] * exp(.5*log(model['q'][j][b]) + .5*log(model['t'][j-1][a][b])) for a in range(10)) for b in range(10)]
-            settings = dict(astra._SETTINGS)
-            settings['max_draws'] = None
-            settings['training_policy'] = 'all accessible prior cache draws'
-            settings['valid_draws'] = len(valid)
-            settings['training_start_date'] = valid_with_dates[-1][2].isoformat()
-            settings['training_cutoff_date'] = valid_with_dates[0][2].isoformat()
-            settings['probability_model'] = dict(q=model['q'], t=model['t'], log_partition=log(sum(forward)))
-        elif method in (fano.VERSION, fano.VERSION_V5):
-            builder = {
-                fano.VERSION: fano.build,
-                fano.VERSION_V5: fano.build_v5,
-            }[method]
-            numbers, settings = builder(valid, target, history_sha256)
-            settings['training_start_date'] = valid_with_dates[-1][2].isoformat()
-            settings['training_cutoff_date'] = valid_with_dates[0][2].isoformat()
-            fano_provenance = dict(
-                history_sha256=history_sha256,
-                code_sha256=hashlib.sha256((ROOT/'first_prize.py').read_bytes()+(ROOT/'astra.py').read_bytes()+(ROOT/'fano.py').read_bytes()).hexdigest(),
-                cutoff=window[0][0].isoformat(),
-                history_start=window[-1][0].isoformat(),
-                history_rows=len(window),
-                valid_draws=len(valid),
-            )
-            output.append(register(target, method, numbers, settings, fano_provenance, source='server_existing_cache')['record'])
-            continue
-        else:
-            omitted = method.rsplit('-', 1)[-1] if method.startswith('sigma-without-') else None
-            ranked, _ = astra_sigma.rank_category('prize1', valid, target, count=5, omitted_component=omitted)
-            numbers = [r['number'] for r in ranked]
-            settings = dict(astra_sigma.SETTINGS, weights=astra_sigma.WEIGHTS, omitted_component=omitted,
-                            max_draws=None, renormalize_remaining_weights=True,
-                            training_policy='all accessible prior cache draws', valid_draws=len(valid),
-                            training_start_date=valid_with_dates[-1][2].isoformat(),
-                            training_cutoff_date=valid_with_dates[0][2].isoformat())
-        output.append(register(target, method, numbers, settings, provenance, source='server_existing_cache')['record'])
-    return dict(ok=True, records=output)
