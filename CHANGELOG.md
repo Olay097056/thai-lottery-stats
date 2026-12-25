@@ -2,6 +2,32 @@
 
 ประวัติ implementation แบบละเอียด อ้างอิงเมื่อไม่แน่ใจว่า decision เก่าตัดสินใจทำไม สำหรับสถานะปัจจุบันดู [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)
 
+## 2026-12-25 — V10 ULTIMATE: Top 10 ไอเดียจาก brainstorm 205 ข้อ
+
+- **โมดูลใหม่ 9 ไฟล์** (Top #1–#4, #6–#10): `swarm_ops.py` (ปฏิทินงวด 1/16, cutoff 16:00 เวลาไทย, `status`, `settle_from_history`),
+  `ev_report.py` (EV 48฿ @80฿, `edge_required` LR 1.6667× / 0.7370 bits, `tier_breakdown`, `portfolio_summary`, `settle_ticket`, `realized_report`),
+  `swarm_rigor.py` (`permutation_p`, `bh_fdr`, hash-chain `preregister`/`verify_prereg`, `null_gate_sim`),
+  `swarm_rules.py` (4 กฎคัดเลข `spread-v1`/`argmax-v1`/`marginal-latin`/`spread-k`, `compare_rules`),
+  `dream_journal.py` (บันทึกความฝัน append-only ใน `astra_runtime/dream_journal.sqlite3`, `dream_seed`/`dream_tickets` seed `dream:<date>:<digits>`, `match_prob_at_least`, `malleability`),
+  `data_audit.py` (`binomial_upper`, `anomaly_catalogue` palindromic 1/1000 + tail3 + off-schedule + duplicates, first-seen ledger),
+  `llm_calibration.py` (`log_loss_bits` uniform log2(10) = 3.321928, `brier` 5.4, `reliability_bins`, `dirichlet_alpha` clamp [1e-3, 1e4], `stack`, `weight_audit`),
+  `swarm_sweep.py` (grid 336 cells = 6 positions × 56 windows, `max_stat_null`, `canaries`, `pass_rule`),
+  `swarm_league.py` (`leaderboard` เรียงตาม log loss ไม่ใช่ hits, `pbo` CSCV, `family_any_pass_prob`)
+  · แก้ `swarm_hypotheses.py` แบบ additive: เพิ่ม kind `gap_position` (position 0..5, max_gap 5..200)
+- **API**: เพิ่ม 9 routes ใน `main.py` — `GET /api/ops/status`, `POST /api/ops/settle`,
+  `GET /api/ev/summary?date=`, `GET /api/super-swarm/anomalies`, `GET /api/super-swarm/rules?date=`,
+  `GET /api/super-swarm/league`, `GET /api/super-swarm/calibration`, `POST /api/dream`, `GET /api/dream?target_date=`
+  (lazy import ต่อ route, `ValueError` → 422, ไม่มี frozen row ของ `rules` → 404)
+- **Live Feed**: section `#fortune` หมอดู layer บน `static/live.html` + `live.css` (`.ft-*`) + `live.js` (`renderFortune`
+  ใน poll เดียวกัน อ่าน `/api/super-swarm/live`; สลับมุม `story`/`stat` โดย `#fortune-evidence` ไม่ถูกซ่อน; ประโยค «5 ชุด = 5/1,000,000 ต่องวด»
+  ติดตลอด) · asset token เปลี่ยนเป็น `?v=fortune-20261225` ทั้ง `live.css` และ `live.js`
+- **tests**: 9 ชุด Python ใหม่ 267 tests — `test_swarm_ops.py` 30, `test_ev_report.py` 28, `test_swarm_rigor.py` 18,
+  `test_swarm_rules.py` 32, `test_dream_journal.py` 22, `test_data_audit.py` 29, `test_llm_calibration.py` 47,
+  `test_swarm_league.py` 38, `test_swarm_sweep.py` 23 · `node scripts/test_fortune_ui.js` 154 checks ·
+  `test_super_swarm_ui.js` 196 checks (อัปเดต token) · suite route ใหม่ `scripts/test_ultimate_api.py` ·
+  ทุกชุดใช้ข้อมูลสังเคราะห์ + temp sqlite + fake call ไม่มี network/LLM — **ไม่มี holdout และไม่แตะข้อมูล/DB จริง**
+- **docs**: `docs/v10-ultimate.md` (Top # → module → ฟังก์ชัน → route, สูตรสถิติทุกตัว, วิธีรันเทสต์, ข้อจำกัด)
+
 ## 2026-12-23 — LLM GOD V10 Super Swarm: 10 ทีม 20 บทบาท
 
 - **โมดูลใหม่**: `swarm_roster.py` (10 ทีม × 20 บทบาท), `swarm_store.py` (DB แยก `astra_runtime/super_swarm.sqlite3`

@@ -102,14 +102,17 @@ check('no inline style attributes introduced', !/ style="/.test(H));
 check('no inline <style> block', !H.includes('<style'));
 check('no embedded snapshot placeholder', !H.includes('__LIVE_SNAPSHOT__'));
 
-check('live.css cache token is swarm-20261223',
-  /<link[^>]*href="live\.css\?v=swarm-20261223"[^>]*>/.test(H));
-check('live.js cache token is swarm-20261223',
-  /<script[^>]*src="live\.js\?v=swarm-20261223"[^>]*><\/script>/.test(H));
-check('old ledger-20261223 token is gone', !H.includes('ledger-20261223'));
-check('exactly two swarm-20261223 tokens (css + js)',
-  (H.match(/\?v=swarm-20261223/g) || []).length === 2,
-  'count=' + (H.match(/\?v=swarm-20261223/g) || []).length);
+// Asset token bumped to fortune-20261225 by the Top #5 หมอดู (fortune) layer slice;
+// live.html gained #fortune, so both cache-bust tokens moved with it.
+check('live.css cache token is fortune-20261225',
+  /<link[^>]*href="live\.css\?v=fortune-20261225"[^>]*>/.test(H));
+check('live.js cache token is fortune-20261225',
+  /<script[^>]*src="live\.js\?v=fortune-20261225"[^>]*><\/script>/.test(H));
+check('old ledger-20261223 / swarm-20261223 tokens are gone',
+  !H.includes('ledger-20261223') && !H.includes('swarm-20261223'));
+check('exactly two fortune-20261225 tokens (css + js)',
+  (H.match(/\?v=fortune-20261225/g) || []).length === 2,
+  'count=' + (H.match(/\?v=fortune-20261225/g) || []).length);
 
 check('old hooks are still present',
   ['live-feed', 'debate-body', 'omega', 'stages', 'events', 'date', 'theme-toggle']

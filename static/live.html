@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="live.css?v=swarm-20261223">
+<link rel="stylesheet" href="live.css?v=fortune-20261225">
 </head>
 <body>
 <a class="skip-link" href="#current">ข้ามไปยังสถานะปัจจุบัน</a>
@@ -117,6 +117,26 @@
       </section>
     </section>
 
+    <section id="fortune" class="panel" aria-labelledby="fortune-title">
+      <div class="section-head">
+        <div class="section-head-main">
+          <span class="eyebrow">คำทำนายหมอดู · FORTUNE READING</span>
+          <h2 id="fortune-title">คำทำนายหมอดู</h2>
+        </div>
+        <div class="ft-head-meta">
+          <span id="fortune-mode" class="badge">มุมหมอดู</span>
+          <!-- toggle convention: the button label names the view a click switches TO (story = มุมนักสถิติ, stat = มุมหมอดู); aria-pressed="true" means the statistician view is active. -->
+          <button id="fortune-toggle" class="btn" type="button" aria-pressed="false" aria-label="สลับมุมมองหมอดู/นักสถิติ">มุมนักสถิติ</button>
+        </div>
+      </div>
+      <p id="fortune-reading" class="ft-reading" aria-live="polite"></p>
+      <p id="fortune-note" class="ft-note">ชุดเลขเดียวกันทั้งสองมุมมอง — ต่างกันแค่คำเล่า โอกาสเท่าเดิม</p>
+      <p id="fortune-evidence" class="ft-evidence">หลักฐานติดเสมอ: 5 ชุด = 5/1,000,000 ต่องวด · 1 ชุด = 1/1,000,000</p>
+      <p id="fortune-empty" class="ft-empty">ยังไม่มีคำทำนายให้หมอดูอ่าน</p>
+      <div id="fortune-tickets" class="ft-tickets" hidden></div>
+      <div id="fortune-ticket-detail" class="ft-detail" hidden></div>
+    </section>
+
     <div class="split">
       <section class="panel" aria-labelledby="events-title">
         <div class="section-head">
@@ -172,6 +192,6 @@
   </footer>
 </div>
 
-<script src="live.js?v=swarm-20261223"></script>
+<script src="live.js?v=fortune-20261225"></script>
 </body>
 </html>

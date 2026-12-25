@@ -1,4 +1,4 @@
-"""Super Swarm hypotheses — work item 2: propose, store, and evaluate `freq_position` rules.
+"""Super Swarm hypotheses — work item 2: propose, store, and evaluate `freq_position` / `gap_position` rules.
 
 Model access is injected through `call`; nothing here performs network calls or touches a
 production database. Storage goes through `swarm_store.connection`.
@@ -11,7 +11,7 @@ import re
 import swarm_roster
 import swarm_store
 
-KINDS = ('freq_position',)
+KINDS = ('freq_position', 'gap_position')
 DEFAULTS = {
     'metric': 'digit_accuracy',
     'fail_if': 'digit_accuracy <= 0.10',
@@ -44,6 +44,18 @@ def _freq_params(params):
     return position, window
 
 
+def _gap_params(params):
+    if not isinstance(params, dict):
+        raise ValueError('params must be an object')
+    position = params.get('position')
+    max_gap = params.get('max_gap')
+    if type(position) is not int or not 0 <= position <= 5:
+        raise ValueError('params.position must be an int 0..5')
+    if type(max_gap) is not int or not 5 <= max_gap <= 200:
+        raise ValueError('params.max_gap must be an int 5..200')
+    return position, max_gap
+
+
 def validate(item):
     """Validate one hypothesis object, filling DEFAULTS; raise ValueError on a bad shape."""
     if not isinstance(item, dict):
@@ -64,7 +76,10 @@ def validate(item):
             raise ValueError(f'{key} must be a string')
         out[key] = value
     params = out.get('params')
-    _freq_params(params)
+    if kind == 'gap_position':
+        _gap_params(params)
+    else:
+        _freq_params(params)
     out['params'] = dict(params)
     if 'hid' in out:
         hid = out['hid']
@@ -130,6 +145,9 @@ def _propose_prompt(target_date, stats):
         "สำหรับ kind='freq_position' ให้ params = {\"position\": เลขหลัก 0..5, \"window\": จำนวนงวด 5..60} "
         "หมายถึงทำนายว่าหลักที่ position ในงวดถัดไปจะเป็นเลขที่พบบ่อยที่สุดในหน้าต่าง window งวดก่อนหน้า "
         "(เสมอกันเลือกเลขน้อย). "
+        "สำหรับ kind='gap_position' ให้ params = {\"position\": เลขหลัก 0..5, \"max_gap\": จำนวนงวดย้อนหลัง 5..200} "
+        "หมายถึงทำนายว่าหลักที่ position ในงวดถัดไปจะเป็นเลขที่ไม่ได้ออกมานานที่สุดในหน้าต่าง max_gap งวดก่อนหน้า "
+        "(เสมอกันเลือกเลขน้อย). "
         "metric เริ่มต้น 'digit_accuracy' และ fail_if เริ่มต้น 'digit_accuracy <= 0.10'. "
         f"สถิติย่อ: {stats_text}. "
         "ตอบ JSON array เท่านั้น"
@@ -171,6 +189,22 @@ def save(db, target_date, items):
     return inserted
 
 
+def _gap_predict(history, position):
+    """Digit at `position` not seen for the longest time in `history`; ties -> smallest digit.
+
+    Age = number of trailing rows since the digit last appeared at `position`; digits absent
+    from the lookback all get age len(history), so never-seen digits tie and the smallest
+    unseen digit wins. Empty history -> '0'.
+    """
+    unseen = len(history)
+    age = [unseen] * 10
+    for offset, row in enumerate(reversed(history)):
+        digit = ord(row[position]) - 48
+        if age[digit] == unseen:
+            age[digit] = offset
+    return str(age.index(max(age)))
+
+
 def evaluate(rule, records, *, min_history=20):
     """Evaluate one rule against chronological 6-digit records (walk-forward, no peeking)."""
     if not isinstance(rule, dict):
@@ -181,7 +215,10 @@ def evaluate(rule, records, *, min_history=20):
     params = rule.get('params')
     if isinstance(params, str):
         params = swarm_store.loads(params, default=None)
-    position, window = _freq_params(params)
+    if kind == 'freq_position':
+        position, window = _freq_params(params)
+    else:
+        position, max_gap = _gap_params(params)
     if type(min_history) is not int or min_history < 0:
         raise ValueError('min_history must be a non-negative int')
     clean = []
@@ -192,12 +229,16 @@ def evaluate(rule, records, *, min_history=20):
     trials = 0
     correct = 0
     for index in range(min_history, len(clean)):
-        history = clean[max(0, index - window):index]
-        counts = [0] * 10
-        for row in history:
-            counts[ord(row[position]) - 48] += 1
-        top = max(counts)
-        predicted = str(counts.index(top))  # ties resolve to the smallest digit
+        if kind == 'freq_position':
+            history = clean[max(0, index - window):index]
+            counts = [0] * 10
+            for row in history:
+                counts[ord(row[position]) - 48] += 1
+            top = max(counts)
+            predicted = str(counts.index(top))  # ties resolve to the smallest digit
+        else:
+            history = clean[max(0, index - max_gap):index]
+            predicted = _gap_predict(history, position)
         if predicted == clean[index][position]:
             correct += 1
         trials += 1

@@ -1299,6 +1299,220 @@ async def api_super_swarm_run(request: Request):
     return {'ok': True, 'report': report}
 
 
+@app.get('/api/ops/status')
+def api_ops_status():
+    import swarm_ops
+    try:
+        return swarm_ops.status()
+    except Exception as e:
+        return _api_failure(e, ok=False)
+
+
+@app.post('/api/ops/settle')
+async def api_ops_settle(request: Request):
+    import swarm_ops
+    try:
+        try:
+            body = await request.json()
+        except ValueError:
+            body = {}
+        if not isinstance(body, dict):
+            raise ValueError('request body must be a JSON object')
+        result = swarm_ops.settle_from_history()
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+    except Exception as e:
+        return _api_failure(e, ok=False)
+    return {'ok': True, **result}
+
+
+@app.get('/api/ev/summary')
+def api_ev_summary(date: str = Query(...)):
+    import ev_report, llm_god, super_swarm
+    try:
+        target = llm_god._canonical_target(date).isoformat()
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+    try:
+        prediction = super_swarm.get_prediction(target)
+        return {
+            'ok': True,
+            'date': target,
+            'ticket_price': ev_report.TICKET_PRICE,
+            'edge_required': ev_report.edge_required(),
+            'tiers': ev_report.tier_breakdown(),
+            'portfolio': ev_report.portfolio_summary(prediction['numbers']) if prediction else None,
+        }
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+    except Exception as e:
+        return _api_failure(e, ok=False)
+
+
+@app.get('/api/super-swarm/anomalies')
+def api_super_swarm_anomalies():
+    import data_audit, draw_history
+    try:
+        rows = draw_history.load_existing_history()
+        return {'ok': True, **data_audit.anomaly_catalogue(rows)}
+    except Exception as e:
+        return _api_failure(e, ok=False)
+
+
+@app.get('/api/super-swarm/rules')
+def api_super_swarm_rules(date: str = Query(...)):
+    import llm_god, swarm_rules
+    try:
+        target = llm_god._canonical_target(date).isoformat()
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+    try:
+        with llm_god.connection() as conn:
+            found = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='god_v10'").fetchone()
+            row = (conn.execute('SELECT forecast FROM god_v10 WHERE day=?', (target,)).fetchone()
+                   if found else None)
+    except Exception as e:
+        return _api_failure(e, ok=False)
+    if row is None:
+        raise HTTPException(404, detail='no frozen V10 row for this date')
+    try:
+        frozen = json.loads(row[0])
+    except (TypeError, ValueError) as e:
+        return _api_failure(e, ok=False)
+    try:
+        comparison = swarm_rules.compare_rules(
+            np.asarray(frozen['probs'], dtype=float), int(frozen['seed']))
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+    except (KeyError, TypeError) as e:
+        return _api_failure(e, ok=False)
+    except Exception as e:
+        return _api_failure(e, ok=False)
+    return {'ok': True, 'target_date': target, 'rules': comparison}
+
+
+@app.get('/api/super-swarm/league')
+def api_super_swarm_league():
+    import first_prize, swarm_league
+    try:
+        board = first_prize.board()
+        entries = []
+        for summary in (board.get('summaries') or []):
+            if not isinstance(summary, dict):
+                continue
+            name = summary.get('method')
+            draws = summary.get('draws')
+            hits = summary.get('hits')
+            if not isinstance(name, str) or not name:
+                continue
+            if isinstance(draws, bool) or not isinstance(draws, int) or draws < 0:
+                continue
+            if isinstance(hits, bool) or not isinstance(hits, int) or hits < 0:
+                continue
+            expected = summary.get('expected_hits')
+            if isinstance(expected, bool) or not isinstance(expected, (int, float)):
+                expected = None
+            log_loss = None
+            log_loss_sum = summary.get('log_loss_sum')
+            probability_draws = summary.get('probability_draws')
+            if (isinstance(log_loss_sum, (int, float)) and not isinstance(log_loss_sum, bool)
+                    and isinstance(probability_draws, int) and not isinstance(probability_draws, bool)
+                    and probability_draws > 0):
+                log_loss = float(log_loss_sum) / probability_draws
+            entries.append({'name': name, 'draws': draws, 'hits': hits,
+                            'expected': expected, 'log_loss': log_loss})
+        return {'ok': True, **swarm_league.leaderboard(entries)}
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+    except Exception as e:
+        return _api_failure(e, ok=False)
+
+
+@app.get('/api/super-swarm/calibration')
+def api_super_swarm_calibration():
+    import llm_calibration, llm_god
+    try:
+        with llm_god.connection() as conn:
+            found = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='god_v10'").fetchone()
+            fetched = (conn.execute(
+                'SELECT forecast, result FROM god_v10 WHERE result IS NOT NULL ORDER BY day').fetchall()
+                if found else [])
+    except Exception as e:
+        return _api_failure(e, ok=False)
+
+    rows_cal, weight_rows = [], []
+    for raw, result_raw in fetched:
+        try:
+            frozen = json.loads(raw)
+            result = json.loads(result_raw)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(frozen, dict) or not isinstance(result, dict):
+            continue
+        candidate = {'probs': frozen.get('probs'), 'actual': result.get('actual')}
+        try:
+            llm_calibration.validate_rows([candidate])
+        except ValueError:
+            continue
+        rows_cal.append(candidate)
+        weights = frozen.get('weights')
+        if isinstance(weights, dict) and weights:
+            weight_rows.append({'weights': weights})
+
+    log_loss_bits = brier = None
+    bins = []
+    if rows_cal:
+        try:
+            log_loss_bits = llm_calibration.log_loss_bits(rows_cal)
+            brier = llm_calibration.brier(rows_cal)
+            bins = llm_calibration.reliability_bins(rows_cal, 10)
+        except ValueError as exc:
+            raise HTTPException(422, detail=str(exc)) from exc
+    try:
+        weight_audit = llm_calibration.weight_audit(weight_rows)
+    except (TypeError, ValueError):
+        weight_audit = None
+    return {
+        'ok': True,
+        'rows': len(rows_cal),
+        'log_loss_bits': log_loss_bits,
+        'brier': brier,
+        'reliability_bins': bins,
+        'weight_audit': weight_audit,
+    }
+
+
+@app.post('/api/dream')
+async def api_dream_log(request: Request):
+    import dream_journal
+    try:
+        body = await request.json()
+        if not isinstance(body, dict):
+            raise ValueError('request body must be a JSON object')
+        if not isinstance(body.get('text'), str):
+            raise ValueError('text must be a non-empty string')
+        entry = dream_journal.log_dream(
+            body['text'], body.get('numbers'), target_date=body.get('target_date'))
+        return {'ok': True, 'entry': entry}
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+    except Exception as e:
+        return _api_failure(e, ok=False)
+
+
+@app.get('/api/dream')
+def api_dream_list(target_date: str | None = Query(None)):
+    import dream_journal
+    try:
+        return {'ok': True, 'entries': dream_journal.entries(target_date=target_date)}
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+    except Exception as e:
+        return _api_failure(e, ok=False)
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("main:app", host="127.0.0.1", port=8509, reload=True)

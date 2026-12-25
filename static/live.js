@@ -107,6 +107,13 @@
     swSelection: $('sw-selection'),
     swResults: $('sw-results'),
     swResultsBody: $('sw-results-body'),
+    fortuneModeBadge: $('fortune-mode'),
+    fortuneToggle: $('fortune-toggle'),
+    fortuneReading: $('fortune-reading'),
+    fortuneEvidence: $('fortune-evidence'),
+    fortuneTickets: $('fortune-tickets'),
+    fortuneDetail: $('fortune-ticket-detail'),
+    fortuneEmpty: $('fortune-empty'),
     themeToggle: $('theme-toggle'),
     themeToggleLabel: $('theme-toggle-label')
   };
@@ -878,6 +885,176 @@
     setHidden(refs.swResults, false);
   }
 
+  /* ---- fortune (หมอดู layer) ---------------------------------------------- */
+
+  var FORTUNE_EMPTY = 'ยังไม่มีคำทำนายให้หมอดูอ่าน';
+  var FORTUNE_EVIDENCE_BASE = 'หลักฐานติดเสมอ: 5 ชุด = 5/1,000,000 ต่องวด · 1 ชุด = 1/1,000,000';
+  var FORTUNE_SOURCE = {
+    signal: 'สัญญาณผ่านเกณฑ์ (signal)',
+    random_control: 'ชุดสุ่มควบคุม (random_control)'
+  };
+  /* Story line must state the control arm plainly, never dress it up. */
+  var FORTUNE_SOURCE_LINE = {
+    signal: 'สัญญาณผ่านเกณฑ์ (signal)',
+    random_control: 'ชุดสุ่มควบคุม — ยังไม่มีสูตรผ่านเกณฑ์'
+  };
+  /* Toggle convention: the button label names the view a click switches TO.
+     story → label มุมนักสถิติ (aria-pressed="false"); stat → label มุมหมอดู (aria-pressed="true"). */
+  var FORTUNE_TOGGLE_LABEL = { story: 'มุมนักสถิติ', stat: 'มุมหมอดู' };
+  var FORTUNE_MODE_LABEL = { story: 'มุมหมอดู', stat: 'มุมนักสถิติ' };
+
+  var fortuneMode = 'story';
+  var fortuneData = null;
+  var fortuneSig = null;
+  var fortuneOpen = '';
+
+  function fortuneNumbersOf(selection) {
+    if (!selection || !Array.isArray(selection.numbers)) return [];
+    return selection.numbers
+      .map(function (value) { return value === null || value === undefined ? '' : String(value); })
+      .filter(function (value) { return value !== ''; });
+  }
+  function fortuneSourceText(source) {
+    return FORTUNE_SOURCE[source] || (source ? String(source) : '—');
+  }
+  function fortuneTestSummary(tests, tid) {
+    for (var i = 0; i < tests.length; i++) {
+      var test = tests[i];
+      if (test && test.tid === tid) return test.summary ? String(test.summary) : '';
+    }
+    return '';
+  }
+  /* test rows from super_swarm.run: T-data, T-baseline, T-walkforward,
+     T-controls, T-hypotheses, T-debate — each mapped to "tid: summary". */
+  function fortuneTestsLine(tests) {
+    var parts = [];
+    tests.forEach(function (rawTest) {
+      var test = (rawTest && typeof rawTest === 'object') ? rawTest : null;
+      if (!test || !test.tid) return;
+      parts.push(String(test.tid) + ': ' + (test.summary ? String(test.summary) : '—'));
+    });
+    return parts.join(' · ');
+  }
+  function fortuneEvidenceText(data, selection) {
+    var tests = (data && Array.isArray(data.tests)) ? data.tests : [];
+    var parts = [FORTUNE_EVIDENCE_BASE];
+    if (selection) {
+      parts.push('walk-forward: ' + (fortuneTestSummary(tests, 'T-walkforward') || '—'));
+      parts.push('negative control: ' + (fortuneTestSummary(tests, 'T-controls') || '—'));
+      parts.push('source: ' + fortuneSourceText(selection.source));
+      parts.push('locked_at: ' + (selection.locked_at ? String(selection.locked_at) : '—'));
+    } else {
+      parts.push('ยังไม่มีชุดเลขที่ล็อก');
+    }
+    return parts.join(' · ');
+  }
+  function fortuneStoryText(data, selection, numbers) {
+    var date = data && data.target_date ? String(data.target_date) : '—';
+    var sourceLine = FORTUNE_SOURCE_LINE[selection.source]
+      || (selection.source ? String(selection.source) : 'ไม่ระบุแหล่งที่มา');
+    return 'คำทำนายงวดวันที่ ' + date + ': หมอดูเห็นเลข ' + numbers.join(' · ')
+      + ' · ' + sourceLine
+      + ' · โอกาสถูกรางวัลที่ 1 = 1/1,000,000 ต่อชุด รวม 5 ชุด = 5/1,000,000 ต่องวด'
+      + ' · ตัวเลขทุกชุดมีโอกาสเท่ากันภายใต้สมมติฐานการออกรางวัลแบบสุ่ม';
+  }
+  function fortuneStatText(data, selection, numbers) {
+    var date = data && data.target_date ? String(data.target_date) : '—';
+    var tests = (data && Array.isArray(data.tests)) ? data.tests : [];
+    return 'สรุปหลักฐาน งวดวันที่ ' + date + ': ชุดเลขที่ล็อกไว้ ' + numbers.length + ' ชุด = ' + numbers.join(' · ')
+      + ' · แหล่งที่มา: ' + fortuneSourceText(selection.source)
+      + ' · ผลทดสอบ: ' + (fortuneTestsLine(tests) || '—')
+      + ' · โอกาสถูกรางวัลที่ 1 = 5/1,000,000 ต่องวด (1 ชุด = 1/1,000,000)'
+      + ' · ล็อกเมื่อ ' + (selection.locked_at ? String(selection.locked_at) : '—');
+  }
+  function fortuneDetailNodes(number, evidence) {
+    var frag = document.createDocumentFragment();
+    var head = swNode('div', 'ft-detail-head');
+    head.append(swNode('span', 'ft-detail-tag', 'หลักฐานของชุดนี้'));
+    head.append(swNode('strong', 'ft-detail-number', number));
+    frag.append(head);
+    frag.append(swNode('p', 'ft-detail-odds', 'โอกาสตรงรางวัลที่ 1 = 1/1,000,000'));
+    frag.append(swNode('p', 'ft-detail-note', 'ตัวเลขทุกชุดมีโอกาสเท่ากันภายใต้สมมติฐานการออกรางวัลแบบสุ่ม'));
+    frag.append(swNode('p', 'ft-detail-evidence', evidence));
+    return frag;
+  }
+  function buildFortuneTickets(numbers) {
+    var frag = document.createDocumentFragment();
+    numbers.forEach(function (value, index) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ft-ticket';
+      button.dataset.fortuneNumber = value;
+      button.setAttribute('aria-expanded', 'false');
+      button.setAttribute('aria-controls', 'fortune-ticket-detail');
+      button.setAttribute('aria-label', 'ชุดที่ ' + (index + 1) + ': ' + value);
+      button.textContent = value;
+      button.addEventListener('click', function () { toggleFortuneTicket(value); });
+      frag.appendChild(button);
+    });
+    return frag;
+  }
+  function applyFortuneOpen() {
+    var box = refs.fortuneTickets;
+    var buttons = box ? box.querySelectorAll('[data-fortune-number]') : [];
+    for (var i = 0; i < buttons.length; i++) {
+      setAttr(buttons[i], 'aria-expanded', buttons[i].dataset.fortuneNumber === fortuneOpen ? 'true' : 'false');
+    }
+    if (!refs.fortuneDetail) return;
+    if (fortuneOpen) {
+      var evidence = refs.fortuneEvidence ? String(refs.fortuneEvidence.textContent || '') : '';
+      refs.fortuneDetail.replaceChildren(fortuneDetailNodes(fortuneOpen, evidence));
+      setHidden(refs.fortuneDetail, false);
+    } else {
+      refs.fortuneDetail.replaceChildren();
+      setHidden(refs.fortuneDetail, true);
+    }
+  }
+  function toggleFortuneTicket(value) {
+    fortuneOpen = fortuneOpen === value ? '' : value;
+    applyFortuneOpen();
+  }
+  function renderFortune(raw) {
+    if (raw && typeof raw === 'object') fortuneData = raw;
+    var data = fortuneData;
+    var selection = (data && data.selection && typeof data.selection === 'object') ? data.selection : null;
+    var numbers = fortuneNumbersOf(selection);
+    var hasSelection = !!(selection && numbers.length > 0);
+    var mode = fortuneMode === 'stat' ? 'stat' : 'story';
+    var evidence = fortuneEvidenceText(hasSelection ? data : null, hasSelection ? selection : null);
+    var reading = hasSelection
+      ? (mode === 'stat' ? fortuneStatText(data, selection, numbers) : fortuneStoryText(data, selection, numbers))
+      : '';
+    var sig = JSON.stringify([hasSelection, numbers, reading, evidence, mode]);
+    if (fortuneSig === sig) return; /* unchanged poll / mode: zero DOM writes */
+    fortuneSig = sig;
+
+    setAttr(refs.fortuneToggle, 'aria-pressed', mode === 'stat' ? 'true' : 'false');
+    setText(refs.fortuneToggle, FORTUNE_TOGGLE_LABEL[mode]);
+    setText(refs.fortuneModeBadge, FORTUNE_MODE_LABEL[mode]);
+    /* the evidence strip is permanent: it is only rewritten, never hidden */
+    setText(refs.fortuneEvidence, evidence);
+    setText(refs.fortuneReading, reading);
+
+    if (!hasSelection) {
+      fortuneOpen = '';
+      if (refs.fortuneTickets) refs.fortuneTickets.replaceChildren();
+      setHidden(refs.fortuneTickets, true);
+      if (refs.fortuneDetail) refs.fortuneDetail.replaceChildren();
+      setHidden(refs.fortuneDetail, true);
+      setText(refs.fortuneEmpty, FORTUNE_EMPTY);
+      setHidden(refs.fortuneEmpty, false);
+      return;
+    }
+
+    setHidden(refs.fortuneEmpty, true);
+    if (numbers.indexOf(fortuneOpen) < 0) fortuneOpen = '';
+    if (refs.fortuneTickets) {
+      refs.fortuneTickets.replaceChildren(buildFortuneTickets(numbers));
+      setHidden(refs.fortuneTickets, false);
+    }
+    applyFortuneOpen();
+  }
+
   /* ---- top-level render --------------------------------------------------- */
 
   function render(raw, options) {
@@ -955,6 +1132,7 @@
       var data = await res.json();
       if (my !== swSeq || requested !== date) return;
       renderSwarm(data);
+      renderFortune(data);
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       if (my === swSeq && requested === date) showSwarmError();
@@ -990,6 +1168,13 @@
   if (refs.themeToggle) {
     refs.themeToggle.addEventListener('click', function () {
       applyTheme(currentTheme() === 'dark' ? 'light' : 'dark', true);
+    });
+  }
+
+  if (refs.fortuneToggle) {
+    refs.fortuneToggle.addEventListener('click', function () {
+      fortuneMode = fortuneMode === 'stat' ? 'story' : 'stat';
+      renderFortune(); /* cached payload: switch lens without refetching */
     });
   }
 
